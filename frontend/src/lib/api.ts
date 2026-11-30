@@ -434,9 +434,10 @@ export interface UsuarioSistema {
 }
 
 export const obtenerUsuarios = async () => {
-  // Con la barra final: la ruta del backend es "/usuarios/", y sin ella el
-  // servidor responde 307 y el navegador no llega a cargar el listado.
-  const res = await api.get('/usuarios/');
+  // Sin barra final, igual que el resto de rutas: con ella Next la normaliza con
+  // un 308 y la redirección acaba fuera del origen del frontend, donde la cookie
+  // httpOnly de la sesión no se envía (la API responde 401 y se cierra sesión).
+  const res = await api.get('/usuarios');
   return res.data;
 };
 

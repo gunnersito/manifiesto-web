@@ -22,7 +22,12 @@ class PasswordUpdate(BaseModel):
 class ManifiestoSeleccionado(BaseModel):
     manifiesto_id: int | None
 
-@router.get("/")
+# El listado se registra en "/usuarios" y en "/usuarios/": el frontend proxya
+# /api con rewrites de Next, que no conserva la barra final, y un 307 de FastAPI
+# apuntaría al backend real (otro origen, sin la cookie de sesión), lo que
+# terminaría en un 401 y en el cierre de sesión automático del cliente.
+@router.get("")
+@router.get("/", include_in_schema=False)
 def listar_usuarios(admin: dict = Depends(verificar_admin)):
     conn = get_db_connection()
     cursor = conn.cursor()
@@ -35,7 +40,8 @@ def listar_usuarios(admin: dict = Depends(verificar_admin)):
         conn.close()
 
 
-@router.post("/")
+@router.post("")
+@router.post("/", include_in_schema=False)
 def crear_usuario(user: UsuarioCreate, admin: dict = Depends(verificar_admin)):
     conn = get_db_connection()
     cursor = conn.cursor()

@@ -159,23 +159,31 @@ export function ManifiestoProvider({ children }: { children: ReactNode }) {
       try {
         const { eliminarManifiesto } = await import("@/lib/api");
         await eliminarManifiesto(id);
+
+        // Quitamos el manifiesto de la lista en memoria en vez de recargarla:
+        // recargar ponía `loadingManifiestos` en true, la página de manifiestos
+        // mostraba su pantalla de carga (desmontando el modal de confirmación)
+        // y al volver la lista el modal se remontaba todavía abierto.
+        const restantes = manifiestos.filter((m) => m.id !== id);
+
         // Si el eliminado era el activo, limpiar
         if (id === manifiestoId) {
           setManifiestoId(null);
           setMetadata(null);
         }
-        await recargarLista();
+
+        setManifiestos(restantes);
+
         // Si hay otros, cargar el más reciente
-        const lista = await listarManifiestos();
-        if (lista.length > 0 && id === manifiestoId) {
-          await seleccionarManifiesto(lista[0].id);
+        if (restantes.length > 0 && id === manifiestoId) {
+          await seleccionarManifiesto(restantes[0].id);
         }
       } catch (err: any) {
         setError(err.message || "Error al eliminar el manifiesto");
         throw err;
       }
     },
-    [manifiestoId, recargarLista, seleccionarManifiesto]
+    [manifiestos, manifiestoId, seleccionarManifiesto]
   );
 
   // --- Limpiar (deseleccionar) ---

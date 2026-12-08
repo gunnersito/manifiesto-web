@@ -497,8 +497,8 @@ def _ruta_calculada(
 
     paradas = [p for p in paradas if p["municipio"] in municipios]
 
-    # El pago al repartidor cuenta solo las paradas entregadas, incluso cuando
-    # la ruta está ocultando las cerradas para trabajar.
+    # El pago al repartidor cuenta solo las paradas entregadas, aunque la
+    # pantalla esté ocultando las cerradas para trabajar.
     entregadas = [p for p in paradas if p["estado"] == "Entregada"]
     pago = {
         "paradas_entregadas": len(entregadas),
@@ -563,10 +563,14 @@ def exportar_ruta_de_repartidor(
     manifiesto_id: int,
     nombre: str,
     provincia: str = Query(...),
-    solo_pendientes: bool = Query(True),
 ):
-    """Descarga la ruta en Excel, en el mismo orden que la pantalla."""
-    ruta = _ruta_calculada(manifiesto_id, nombre, provincia, solo_pendientes)
+    """Descarga la ruta en Excel, en el mismo orden que la pantalla.
+
+    La hoja lleva siempre todas las paradas de la ruta, con todos sus HBL y
+    todos los estados: el filtro de cerradas es para trabajar en pantalla, pero
+    el Excel es el justificante del pago y tiene que cuadrar entero.
+    """
+    ruta = _ruta_calculada(manifiesto_id, nombre, provincia, False)
     excel = exportar_ruta_repartidor_excel(ruta)
 
     partes = [re.sub(r"[^A-Za-z0-9_-]+", "_", texto).strip("_") for texto in (nombre, provincia)]

@@ -439,12 +439,7 @@ export default function RutasPage() {
     if (!manifiestoId || !repartidorSel) return;
     setExportandoRuta(true);
     try {
-      await descargarRutaRepartidorExcel(
-        manifiestoId,
-        repartidorSel,
-        provincia,
-        soloPendientes
-      );
+      await descargarRutaRepartidorExcel(manifiestoId, repartidorSel, provincia);
     } catch {
       toast.error("No se pudo exportar la ruta");
     } finally {

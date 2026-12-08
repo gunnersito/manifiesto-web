@@ -275,7 +275,7 @@ def exportar_todas_provincias_excel(
             for columna, valor in totales:
                 celda = hoja_resumen.cell(row=fila_total, column=columna, value=valor)
                 celda.font = Font(bold=True, color="FFFFFF")
-                celda.fill = PatternFill("solid", fgColor="C00000")
+                celda.fill = PatternFill("solid", fgColor=VERDE_DINERO)
                 celda.alignment = Alignment(horizontal="left")
 
     output.seek(0)
@@ -391,7 +391,7 @@ def exportar_por_municipios_excel(
         for j in range(2, len(headers) + 1):
             c = ws.cell(row=fila_total, column=j)
             c.font = Font(bold=True, color="FFFFFF")
-            c.fill = PatternFill("solid", fgColor="C00000")
+            c.fill = PatternFill("solid", fgColor=VERDE_DINERO)
             c.alignment = Alignment(horizontal="left")
 
     output.seek(0)
@@ -421,8 +421,10 @@ def _agregar_totales_ruta(hoja, ruta: dict) -> int:
     """Pie con el resumen de la ruta y el aviso de cómo se calculó.
 
     Lleva el mismo desglose que los demás pies del Excel: paradas e importe de
-    la cabecera provincial (la ciudad) y del resto de municipios. Devuelve la
-    fila de la nota final, para poder ajustarla al imprimir.
+    la cabecera provincial (la ciudad) y del resto de municipios. La hoja trae
+    todas las paradas de la ruta, así que el total de las paradas y lo que se
+    paga por ellas cuadran, y ``A PAGAR AL REPARTIDOR`` es la parte de las
+    entregadas. Devuelve la fila de la nota final, para ajustarla al imprimir.
     """
     fila = hoja.max_row + 2
     desglose = _desglose_de_ruta(ruta.get("paradas") or [])
@@ -570,6 +572,10 @@ def _preparar_ruta_para_imprimir(hoja, columnas: list, filas: int, nota: int) ->
 def exportar_ruta_repartidor_excel(ruta: dict) -> bytes:
     """
     Excel de la ruta de un repartidor, en el mismo orden que la pantalla.
+
+    La hoja lleva todas las paradas que recibe la ruta, sea cual sea su estado:
+    los HBL entregados siguen en el listado y en el pie, para que el reparto
+    quede documentado completo.
 
     Columnas: Parada | Municipio | Dirección | Destinatario | Teléfono | HBLs |
     Bultos | Peso (Kg) | Estado | Km acumulados | Ubicación

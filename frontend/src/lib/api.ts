@@ -687,16 +687,13 @@ export async function asignarRepartidorATodos(
 
 
 // Descarga la ruta de un repartidor en Excel, en el mismo orden que la pantalla.
+// El archivo lleva todas las paradas, también las cerradas, para que el pie cuadre.
 export async function descargarRutaRepartidorExcel(
   manifiestoId: number,
   nombre: string,
-  provincia: string,
-  soloPendientes: boolean = true
+  provincia: string
 ): Promise<void> {
-  const params = new URLSearchParams({
-    provincia,
-    solo_pendientes: String(soloPendientes),
-  });
+  const params = new URLSearchParams({ provincia });
   const response = await api.get(
     `/rutas/${manifiestoId}/repartidor/${encodeURIComponent(nombre)}/excel?${params.toString()}`,
     { responseType: "blob", timeout: 120000 }

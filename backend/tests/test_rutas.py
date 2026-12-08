@@ -255,6 +255,74 @@ def test_el_pie_de_la_ruta_desglosa_ciudad_y_municipios_en_orden():
     assert pie["PARADAS CIUDAD:"][1].number_format == "General"
 
 
+def test_el_excel_de_la_ruta_lleva_todos_los_estados(monkeypatch):
+    # El filtro de cerradas es para trabajar en pantalla. Al exportar, la hoja
+    # tiene que traer todas las paradas y todos los HBL, entregadas incluidas,
+    # o el pie se contradice (menos paradas que entregas y menos dinero que el
+    # que se paga al repartidor).
+    from app.api.routes import rutas as rutas_api
+
+    pedidas = []
+
+    def parada(orden, municipio, tipo, precio, estado):
+        return {
+            "orden": orden,
+            "municipio": municipio,
+            "direccion": f"Calle {orden} #100",
+            "destinatario": "Cliente",
+            "telefono": "5555",
+            "hbls": [f"HBL-{orden}"],
+            "bultos": 1,
+            "peso": 2.0,
+            "estado": estado,
+            "tipo": tipo,
+            "precio": precio,
+            "tramo_km": 5.0,
+            "precision": "direccion",
+        }
+
+    def ruta_completa(manifiesto_id, nombre, provincia, solo_pendientes):
+        pedidas.append(solo_pendientes)
+        return {
+            "repartidor": nombre,
+            "provincia": provincia,
+            "paradas": [
+                parada(1, "Pinar del Río", "cabecera", 5.0, "Entregada"),
+                parada(2, "Consolación del Sur", "municipio", 10.0, "Pendiente"),
+                parada(3, "Consolación del Sur", "municipio", 10.0, "Devuelto Almacén"),
+            ],
+            "distancia_km": 20.0,
+            "total_paradas": 3,
+            "total_bultos": 3,
+            "total_peso": 6.0,
+            "total_importe": 25.0,
+            "paradas_entregadas": 1,
+            "importe_entregadas": 5.0,
+            "aproximadas": 0,
+            "sin_ubicar": 0,
+        }
+
+    monkeypatch.setattr(rutas_api, "_ruta_calculada", ruta_completa)
+    respuesta = rutas_api.exportar_ruta_de_repartidor(7, "Luis", "PINAR DEL RIO")
+
+    # Se pide la ruta entera, sin el filtro de pendientes.
+    assert pedidas == [False]
+
+    hoja = load_workbook(io.BytesIO(respuesta.body))["Ruta Luis"]
+    filas = [
+        fila
+        for fila in hoja.iter_rows(min_row=2, values_only=True)
+        if isinstance(fila[0], int)
+    ]
+    assert [fila[0] for fila in filas] == [1, 2, 3]
+    assert [fila[8] for fila in filas] == [
+        "Entregada",
+        "Pendiente",
+        "Devuelto Almacén",
+    ]
+    assert [fila[5] for fila in filas] == ["HBL-1", "HBL-2", "HBL-3"]
+
+
 def test_la_base_del_repartidor_manda_sobre_la_cabecera():
     origen = resolver_origen(
         {

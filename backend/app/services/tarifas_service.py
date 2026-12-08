@@ -99,12 +99,40 @@ def resumen_con_tarifas(
 
 
 def totales_de_resumen(resumen: pd.DataFrame) -> dict:
-    """Totales de importe de una hoja que ya pasó por `resumen_con_tarifas`."""
+    """
+    Totales de importe de una hoja que ya pasó por `resumen_con_tarifas`.
+
+    Además del total y de lo pagadero, separa las paradas de la cabecera
+    provincial (la ciudad) del resto de municipios, que es lo que llevan los
+    pies del Excel.
+    """
     importes = resumen["Importe (USD)"].tolist() if len(resumen) else []
     estados = resumen["Estado"].tolist() if "Estado" in resumen.columns else [""] * len(importes)
-    return importe_de_paradas(
+    tipos = (
+        resumen["Tipo de parada"].tolist()
+        if "Tipo de parada" in resumen.columns
+        else [""] * len(importes)
+    )
+
+    totales = importe_de_paradas(
         [
             {"precio": precio, "estado": estado}
             for precio, estado in zip(importes, estados)
         ]
     )
+
+    ciudad = [
+        float(precio)
+        for precio, tipo in zip(importes, tipos)
+        if tipo == ETIQUETAS_TIPO["cabecera"]
+    ]
+    municipios = [
+        float(precio)
+        for precio, tipo in zip(importes, tipos)
+        if tipo == ETIQUETAS_TIPO["municipio"]
+    ]
+    totales["paradas_ciudad"] = len(ciudad)
+    totales["paradas_municipios"] = len(municipios)
+    totales["importe_ciudad"] = round(sum(ciudad), 2)
+    totales["importe_municipios"] = round(sum(municipios), 2)
+    return totales

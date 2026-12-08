@@ -37,41 +37,68 @@ def _formatear_hoja(writer, sheet_name):
         ws.column_dimensions[get_column_letter(col_idx)].width = min(max_len + 4, 45)
 
 
+# Formato de moneda: los importes se leen como dólares, no como un número suelto.
+MONEDA_USD = '"$"#,##0.00'
+
+
 def _agregar_totales(ws, total_paradas, total_bultos, importes=None):
     """
-    Añade las filas de totales al pie de una hoja. `importes` lleva lo que se
-    paga por las paradas (todas y solo las entregadas), si la hoja tiene tarifas.
+    Añade las filas de totales al pie de una hoja, en este orden: totales de la
+    provincia, paradas y pago de la ciudad y de los municipios, y totales a
+    pagar. `importes` lleva lo que se paga por las paradas (todas y solo las
+    entregadas), si la hoja tiene tarifas.
+
+    Los conteos de paradas van en rojo, los bultos en azul y el dinero en verde,
+    siempre con el importe formateado en dólares.
     """
     fila = ws.max_row + 2
 
-    ws.cell(row=fila, column=1, value="TOTAL PARADAS PROVINCIA:").font = Font(bold=True)
-    c = ws.cell(row=fila, column=2, value=total_paradas)
-    c.font = Font(bold=True, color="FFFFFF")
-    c.fill = PatternFill("solid", fgColor="C00000")
-    c.alignment = Alignment(horizontal="left")
+    def escribir(etiqueta, valor, relleno=None, moneda=False):
+        nonlocal fila
+        ws.cell(row=fila, column=1, value=etiqueta).font = Font(bold=True)
+        celda = ws.cell(row=fila, column=2, value=valor)
+        celda.alignment = Alignment(horizontal="left")
+        if relleno:
+            celda.font = Font(bold=True, color="FFFFFF")
+            celda.fill = PatternFill("solid", fgColor=relleno)
+        if moneda:
+            celda.number_format = MONEDA_USD
+        fila += 1
 
-    fila2 = fila + 1
-    ws.cell(row=fila2, column=1, value="TOTAL BULTOS PROVINCIA:").font = Font(bold=True)
-    c2 = ws.cell(row=fila2, column=2, value=total_bultos)
-    c2.font = Font(bold=True, color="FFFFFF")
-    c2.fill = PatternFill("solid", fgColor="305496")
-    c2.alignment = Alignment(horizontal="left")
+    escribir("TOTAL PARADAS PROVINCIA:", total_paradas, "C00000")
+    escribir("TOTAL BULTOS PROVINCIA:", total_bultos, "305496")
 
     if not importes:
         return
 
-    fila_importe = fila2 + 1
-    for indice, (etiqueta, valor) in enumerate(
-        [
-            ("TOTAL A PAGAR (USD):", importes["total_importe"]),
-            ("A PAGAR AL REPARTIDOR (ENTREGADAS, USD):", importes["importe_entregadas"]),
-        ]
-    ):
-        ws.cell(row=fila_importe + indice, column=1, value=etiqueta).font = Font(bold=True)
-        celda = ws.cell(row=fila_importe + indice, column=2, value=valor)
-        celda.font = Font(bold=True, color="FFFFFF")
-        celda.fill = PatternFill("solid", fgColor="1F7A4D")
-        celda.alignment = Alignment(horizontal="left")
+    escribir("PARADAS CIUDAD:", importes["paradas_ciudad"], "C00000")
+    escribir("PARADAS MUNICIPIOS:", importes["paradas_municipios"], "C00000")
+    escribir("TOTAL A PAGAR CIUDAD:", importes["importe_ciudad"], "1F7A4D", True)
+    escribir(
+        "TOTAL A PAGAR MUNICIPIOS:",
+        importes["importe_municipios"],
+        "1F7A4D",
+        True,
+    )
+    escribir("TOTAL A PAGAR (USD):", importes["total_importe"], "1F7A4D", True)
+    escribir(
+        "A PAGAR AL REPARTIDOR (ENTREGADAS, USD):",
+        importes["importe_entregadas"],
+        "1F7A4D",
+        True,
+    )
+
+
+def _moneda_en_columna(ws, nombre="Importe (USD)"):
+    """Da formato de moneda (USD) a una columna de importes, si la hoja la tiene."""
+    for celda in ws[1]:
+        if celda.value != nombre:
+            continue
+        for fila in ws.iter_rows(min_row=2, min_col=celda.column, max_col=celda.column):
+            for c in fila:
+                if isinstance(c.value, (int, float)):
+                    c.number_format = MONEDA_USD
+        return
 
 
 # ============================================================
@@ -108,6 +135,7 @@ def exportar_provincia_excel(
         # --- Hoja 2: Paradas (resumen) ---
         resumen.to_excel(writer, sheet_name=nombre_resumen, index=False)
         _formatear_hoja(writer, nombre_resumen)
+        _moneda_en_columna(writer.book[nombre_resumen])
 
     output.seek(0)
     return output.getvalue()
@@ -171,6 +199,7 @@ def exportar_hoja_ruta_excel(
         # Hoja 2: Paradas (resumen)
         resumen.to_excel(writer, sheet_name="Paradas", index=False)
         _formatear_hoja(writer, "Paradas")
+        _moneda_en_columna(writer.book["Paradas"])
 
     output.seek(0)
     return output.getvalue()
@@ -530,6 +559,7 @@ def exportar_ruta_repartidor_excel(ruta: dict) -> bytes:
         tabla.to_excel(writer, sheet_name=nombre_hoja, index=False)
         _formatear_hoja(writer, nombre_hoja)
         hoja = writer.book[nombre_hoja]
+        _moneda_en_columna(hoja)
         nota = _agregar_totales_ruta(hoja, ruta)
         _preparar_ruta_para_imprimir(hoja, columnas, len(filas), nota)
 

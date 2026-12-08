@@ -19,9 +19,8 @@ import pandas as pd  # noqa: E402
 from openpyxl import Workbook  # noqa: E402
 
 from app.services.excel_exporter import (  # noqa: E402
-    VERDE_BULTOS,
-    VERDE_DINERO,
-    VERDE_PARADAS,
+    GRIS_PIE,
+    VERDE_TOTAL,
     _agregar_totales,
 )
 from app.services.tarifas_service import (  # noqa: E402
@@ -129,20 +128,23 @@ def test_el_pie_del_excel_desglosa_ciudad_y_municipios_en_orden():
         "TOTAL A PAGAR (USD):",
         "A PAGAR AL REPARTIDOR (ENTREGADAS, USD):",
     ]
-    valores = [hoja.cell(row=fila, column=2).value for fila in range(3, 11)]
+    valores = [hoja.cell(row=fila, column=4).value for fila in range(3, 11)]
     assert valores == [13, 19, 1, 2, 5.0, 20.0, 25.0, 15.0]
 
-    # El pie va en verdes: paradas, bultos y dinero se distinguen por el tono.
-    assert hoja["B3"].fill.fgColor.rgb == f"00{VERDE_PARADAS}"
-    assert hoja["B4"].fill.fgColor.rgb == f"00{VERDE_BULTOS}"
-    assert hoja["B5"].fill.fgColor.rgb == f"00{VERDE_PARADAS}"
-    assert hoja["B6"].fill.fgColor.rgb == f"00{VERDE_PARADAS}"
-    assert hoja["B7"].fill.fgColor.rgb == f"00{VERDE_DINERO}"
-    assert hoja["B10"].fill.fgColor.rgb == f"00{VERDE_DINERO}"
+    # La etiqueta ocupa A:C y el valor va en D, para que el texto no se corte
+    # contra el número en hojas cuya primera columna es estrecha.
+    assert "A3:C3" in [str(rango) for rango in hoja.merged_cells.ranges]
+
+    # Sin bloques de color: banda gris en todas las filas y el verde suave solo
+    # en la que cierra lo que se cobra.
+    assert hoja["A3"].fill.fgColor.rgb == f"00{GRIS_PIE}"
+    assert hoja["D9"].fill.fgColor.rgb == f"00{GRIS_PIE}"
+    assert hoja["A10"].fill.fgColor.rgb == f"00{VERDE_TOTAL}"
+    assert hoja["D10"].fill.fgColor.rgb == f"00{VERDE_TOTAL}"
 
     # Los importes se leen como moneda, no como un número suelto.
-    assert hoja["B7"].number_format == '"$"#,##0.00'
-    assert hoja["B8"].number_format == '"$"#,##0.00'
-    assert hoja["B9"].number_format == '"$"#,##0.00'
-    assert hoja["B10"].number_format == '"$"#,##0.00'
-    assert hoja["B3"].number_format != '"$"#,##0.00'
+    assert hoja["D7"].number_format == '"$"#,##0.00'
+    assert hoja["D8"].number_format == '"$"#,##0.00'
+    assert hoja["D9"].number_format == '"$"#,##0.00'
+    assert hoja["D10"].number_format == '"$"#,##0.00'
+    assert hoja["D3"].number_format != '"$"#,##0.00'

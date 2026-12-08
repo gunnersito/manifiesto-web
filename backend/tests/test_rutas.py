@@ -20,8 +20,8 @@ os.environ.setdefault("SUPABASE_URL", "https://proyecto-de-pruebas.supabase.co")
 os.environ.setdefault("SUPABASE_KEY", "clave-solo-para-pruebas")
 
 from app.services.excel_exporter import (  # noqa: E402
-    VERDE_DINERO,
-    VERDE_PARADAS,
+    GRIS_PIE,
+    VERDE_TOTAL,
     exportar_ruta_repartidor_excel,
 )
 from app.services.rutas_service import (  # noqa: E402
@@ -218,12 +218,14 @@ def test_el_pie_de_la_ruta_desglosa_ciudad_y_municipios_en_orden():
     excel = exportar_ruta_repartidor_excel(ruta)
     hoja = load_workbook(io.BytesIO(excel))["Ruta Luis"]
 
+    # La etiqueta va en A (fusionada con B y C para que no se corte) y el valor
+    # en D, no en B: la columna de la parada mide siete caracteres.
     pie = {}
     for fila in range(1, hoja.max_row + 1):
         etiqueta = hoja.cell(row=fila, column=1).value
-        valor = hoja.cell(row=fila, column=2).value
+        valor = hoja.cell(row=fila, column=4).value
         if isinstance(etiqueta, str) and etiqueta.endswith(":") and valor is not None:
-            pie[etiqueta] = (fila, hoja.cell(row=fila, column=2))
+            pie[etiqueta] = (fila, hoja.cell(row=fila, column=4))
 
     orden = [
         "TOTAL PARADAS:",
@@ -246,13 +248,22 @@ def test_el_pie_de_la_ruta_desglosa_ciudad_y_municipios_en_orden():
     assert pie["TOTAL DE LAS PARADAS (USD):"][1].value == 25.0
     assert pie["A PAGAR AL REPARTIDOR (ENTREGADAS, USD):"][1].value == 5.0
 
-    # El dinero va en verde oscuro y con formato de moneda; los conteos, no.
+    # El dinero lleva formato de moneda; los conteos, no.
     for etiqueta in orden[4:]:
-        celda = pie[etiqueta][1]
-        assert celda.number_format == '"$"#,##0.00'
-        assert celda.fill.fgColor.rgb == f"00{VERDE_DINERO}"
-    assert pie["PARADAS CIUDAD:"][1].fill.fgColor.rgb == f"00{VERDE_PARADAS}"
+        assert pie[etiqueta][1].number_format == '"$"#,##0.00'
     assert pie["PARADAS CIUDAD:"][1].number_format == "General"
+
+    # Sin bloques de color: banda gris en todas las filas y el verde suave solo
+    # en la que cierra lo que se cobra.
+    assert pie["PARADAS CIUDAD:"][1].fill.fgColor.rgb == f"00{GRIS_PIE}"
+    assert pie["TOTAL DE LAS PARADAS (USD):"][1].fill.fgColor.rgb == f"00{GRIS_PIE}"
+    pago = pie["A PAGAR AL REPARTIDOR (ENTREGADAS, USD):"]
+    assert pago[1].fill.fgColor.rgb == f"00{VERDE_TOTAL}"
+    assert pago[1].font.color.rgb == "0014532D"
+
+    # La etiqueta ocupa A:C para que el valor no la tape al imprimir.
+    etiqueta_pago = f"A{pago[0]}:C{pago[0]}"
+    assert etiqueta_pago in [str(rango) for rango in hoja.merged_cells.ranges]
 
 
 def test_el_excel_de_la_ruta_lleva_todos_los_estados(monkeypatch):

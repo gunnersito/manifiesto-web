@@ -40,10 +40,48 @@ def _formatear_hoja(writer, sheet_name):
 # Formato de moneda: los importes se leen como dólares, no como un número suelto.
 MONEDA_USD = '"$"#,##0.00'
 
-# Los pies del Excel van en verdes: cada grupo de datos se distingue por el tono.
-VERDE_PARADAS = "2E7D32"
-VERDE_BULTOS = "1F7A4D"
-VERDE_DINERO = "14532D"
+# El pie va sin bloques de color: una banda gris muy clara para las etiquetas y
+# el importe, y un verde suave solo en la fila que cierra lo que se cobra.
+GRIS_PIE = "F2F2F2"
+VERDE_TOTAL = "E6F4EA"
+TINTA = "333333"
+TINTA_TOTAL = "14532D"
+
+
+def _escribir_pie(hoja, filas, fila_inicial):
+    """
+    Escribe el pie de totales: etiqueta a la izquierda y valor a la derecha.
+
+    La etiqueta ocupa A:C porque la primera columna de estas hojas es la de la
+    parada y es corta: si se escribe sola, el texto se corta contra el número.
+    El valor va en D, alineado a la derecha y con formato de moneda cuando toca.
+    Todas las filas comparten una banda gris; la que cierra el total (`cierre`)
+    lleva un verde suave, para que el pie no parezca un semáforo.
+
+    Cada fila es una tupla (etiqueta, valor, moneda, cierre).
+    """
+    for indice, (etiqueta, valor, moneda, cierre) in enumerate(filas):
+        fila = fila_inicial + indice
+        relleno = PatternFill(
+            "solid", fgColor=VERDE_TOTAL if cierre else GRIS_PIE
+        )
+        hoja.merge_cells(
+            start_row=fila, start_column=1, end_row=fila, end_column=3
+        )
+        texto = hoja.cell(row=fila, column=1, value=etiqueta)
+        texto.font = Font(bold=True, color=TINTA_TOTAL if cierre else TINTA)
+        texto.alignment = Alignment(horizontal="left", vertical="center")
+        numero = hoja.cell(row=fila, column=4, value=valor)
+        numero.font = Font(bold=True, color=TINTA_TOTAL if cierre else TINTA)
+        numero.alignment = Alignment(
+            horizontal="left" if isinstance(valor, str) else "right",
+            vertical="center",
+        )
+        if moneda:
+            numero.number_format = MONEDA_USD
+        # El relleno de la etiqueta cubre lo fusionado; el del valor, su celda.
+        texto.fill = relleno
+        numero.fill = relleno
 
 
 def _agregar_totales(ws, total_paradas, total_bultos, importes=None):
@@ -51,49 +89,34 @@ def _agregar_totales(ws, total_paradas, total_bultos, importes=None):
     Añade las filas de totales al pie de una hoja, en este orden: totales de la
     provincia, paradas y pago de la ciudad y de los municipios, y totales a
     pagar. `importes` lleva lo que se paga por las paradas (todas y solo las
-    entregadas), si la hoja tiene tarifas.
-
-    Los conteos de paradas, los bultos y el dinero van en verdes de distinto
-    tono, siempre con el importe formateado en dólares.
+    entregadas), si la hoja tiene tarifas. El importe va en dólares.
     """
-    fila = ws.max_row + 2
+    filas = [
+        ("TOTAL PARADAS PROVINCIA:", total_paradas, False, False),
+        ("TOTAL BULTOS PROVINCIA:", total_bultos, False, False),
+    ]
 
-    def escribir(etiqueta, valor, relleno=None, moneda=False):
-        nonlocal fila
-        ws.cell(row=fila, column=1, value=etiqueta).font = Font(bold=True)
-        celda = ws.cell(row=fila, column=2, value=valor)
-        celda.alignment = Alignment(horizontal="left")
-        if relleno:
-            celda.font = Font(bold=True, color="FFFFFF")
-            celda.fill = PatternFill("solid", fgColor=relleno)
-        if moneda:
-            celda.number_format = MONEDA_USD
-        fila += 1
+    if importes:
+        filas += [
+            ("PARADAS CIUDAD:", importes["paradas_ciudad"], False, False),
+            ("PARADAS MUNICIPIOS:", importes["paradas_municipios"], False, False),
+            ("TOTAL A PAGAR CIUDAD:", importes["importe_ciudad"], True, False),
+            (
+                "TOTAL A PAGAR MUNICIPIOS:",
+                importes["importe_municipios"],
+                True,
+                False,
+            ),
+            ("TOTAL A PAGAR (USD):", importes["total_importe"], True, False),
+            (
+                "A PAGAR AL REPARTIDOR (ENTREGADAS, USD):",
+                importes["importe_entregadas"],
+                True,
+                True,
+            ),
+        ]
 
-    escribir("TOTAL PARADAS PROVINCIA:", total_paradas, VERDE_PARADAS)
-    escribir("TOTAL BULTOS PROVINCIA:", total_bultos, VERDE_BULTOS)
-
-    if not importes:
-        return
-
-    escribir("PARADAS CIUDAD:", importes["paradas_ciudad"], VERDE_PARADAS)
-    escribir("PARADAS MUNICIPIOS:", importes["paradas_municipios"], VERDE_PARADAS)
-    escribir(
-        "TOTAL A PAGAR CIUDAD:", importes["importe_ciudad"], VERDE_DINERO, True
-    )
-    escribir(
-        "TOTAL A PAGAR MUNICIPIOS:",
-        importes["importe_municipios"],
-        VERDE_DINERO,
-        True,
-    )
-    escribir("TOTAL A PAGAR (USD):", importes["total_importe"], VERDE_DINERO, True)
-    escribir(
-        "A PAGAR AL REPARTIDOR (ENTREGADAS, USD):",
-        importes["importe_entregadas"],
-        VERDE_DINERO,
-        True,
-    )
+    _escribir_pie(ws, filas, ws.max_row + 2)
 
 
 def _moneda_en_columna(ws, nombre="Importe (USD)"):
@@ -274,8 +297,8 @@ def exportar_todas_provincias_excel(
             ]
             for columna, valor in totales:
                 celda = hoja_resumen.cell(row=fila_total, column=columna, value=valor)
-                celda.font = Font(bold=True, color="FFFFFF")
-                celda.fill = PatternFill("solid", fgColor=VERDE_DINERO)
+                celda.font = Font(bold=True, color=TINTA_TOTAL)
+                celda.fill = PatternFill("solid", fgColor=VERDE_TOTAL)
                 celda.alignment = Alignment(horizontal="left")
 
     output.seek(0)
@@ -390,8 +413,8 @@ def exportar_por_municipios_excel(
 
         for j in range(2, len(headers) + 1):
             c = ws.cell(row=fila_total, column=j)
-            c.font = Font(bold=True, color="FFFFFF")
-            c.fill = PatternFill("solid", fgColor=VERDE_DINERO)
+            c.font = Font(bold=True, color=TINTA_TOTAL)
+            c.fill = PatternFill("solid", fgColor=VERDE_TOTAL)
             c.alignment = Alignment(horizontal="left")
 
     output.seek(0)
@@ -429,14 +452,14 @@ def _agregar_totales_ruta(hoja, ruta: dict) -> int:
     fila = hoja.max_row + 2
     desglose = _desglose_de_ruta(ruta.get("paradas") or [])
     resumen = [
-        ("REPARTIDOR:", ruta["repartidor"], None, False),
-        ("PROVINCIA:", ruta["provincia"], None, False),
-        ("TOTAL PARADAS:", ruta["total_paradas"], VERDE_PARADAS, False),
-        ("PARADAS CIUDAD:", desglose["paradas_ciudad"], VERDE_PARADAS, False),
-        ("PARADAS MUNICIPIOS:", desglose["paradas_municipios"], VERDE_PARADAS, False),
-        ("TOTAL BULTOS:", ruta["total_bultos"], VERDE_BULTOS, False),
-        ("TOTAL PESO (KG):", ruta["total_peso"], None, False),
-        ("DISTANCIA ESTIMADA (KM):", ruta["distancia_km"], None, False),
+        ("REPARTIDOR:", ruta["repartidor"], False, False),
+        ("PROVINCIA:", ruta["provincia"], False, False),
+        ("TOTAL PARADAS:", ruta["total_paradas"], False, False),
+        ("PARADAS CIUDAD:", desglose["paradas_ciudad"], False, False),
+        ("PARADAS MUNICIPIOS:", desglose["paradas_municipios"], False, False),
+        ("TOTAL BULTOS:", ruta["total_bultos"], False, False),
+        ("TOTAL PESO (KG):", ruta["total_peso"], False, False),
+        ("DISTANCIA ESTIMADA (KM):", ruta["distancia_km"], False, False),
     ]
     origen = ruta.get("origen") or {}
     salida = {
@@ -445,53 +468,45 @@ def _agregar_totales_ruta(hoja, ruta: dict) -> int:
         "primera_parada": "Primera parada (sin salida ubicada)",
     }.get(origen.get("tipo"))
     if salida:
-        resumen.insert(1, ("SALIDA:", salida, None, False))
+        resumen.insert(1, ("SALIDA:", salida, False, False))
 
     if ruta.get("total_importe") is not None:
         resumen.append(
-            ("TOTAL A PAGAR CIUDAD:", desglose["importe_ciudad"], VERDE_DINERO, True)
+            ("TOTAL A PAGAR CIUDAD:", desglose["importe_ciudad"], True, False)
         )
         resumen.append(
             (
                 "TOTAL A PAGAR MUNICIPIOS:",
                 desglose["importe_municipios"],
-                VERDE_DINERO,
                 True,
+                False,
             )
         )
         resumen.append(
-            ("TOTAL DE LAS PARADAS (USD):", ruta["total_importe"], VERDE_DINERO, True)
+            ("TOTAL DE LAS PARADAS (USD):", ruta["total_importe"], True, False)
         )
     if ruta.get("paradas_entregadas") is not None:
         resumen.append(
-            ("PARADAS ENTREGADAS:", ruta["paradas_entregadas"], VERDE_PARADAS, False)
+            ("PARADAS ENTREGADAS:", ruta["paradas_entregadas"], False, False)
         )
     if ruta.get("importe_entregadas") is not None:
         resumen.append(
             (
                 "A PAGAR AL REPARTIDOR (ENTREGADAS, USD):",
                 ruta["importe_entregadas"],
-                VERDE_DINERO,
+                True,
                 True,
             )
         )
 
     if ruta.get("aproximadas"):
         resumen.append(
-            ("PARADAS CON UBICACIÓN APROXIMADA:", ruta["aproximadas"], None, False)
+            ("PARADAS CON UBICACIÓN APROXIMADA:", ruta["aproximadas"], False, False)
         )
     if ruta.get("sin_ubicar"):
-        resumen.append(("PARADAS SIN UBICAR:", ruta["sin_ubicar"], None, False))
+        resumen.append(("PARADAS SIN UBICAR:", ruta["sin_ubicar"], False, False))
 
-    for indice, (etiqueta, valor, relleno, moneda) in enumerate(resumen):
-        hoja.cell(row=fila + indice, column=1, value=etiqueta).font = Font(bold=True)
-        celda = hoja.cell(row=fila + indice, column=2, value=valor)
-        celda.alignment = Alignment(horizontal="left")
-        if relleno:
-            celda.font = Font(bold=True, color="FFFFFF")
-            celda.fill = PatternFill("solid", fgColor=relleno)
-        if moneda:
-            celda.number_format = MONEDA_USD
+    _escribir_pie(hoja, resumen, fila)
 
     nota = fila + len(resumen) + 1
     celda = hoja.cell(

@@ -40,6 +40,11 @@ def _formatear_hoja(writer, sheet_name):
 # Formato de moneda: los importes se leen como dólares, no como un número suelto.
 MONEDA_USD = '"$"#,##0.00'
 
+# Los pies del Excel van en verdes: cada grupo de datos se distingue por el tono.
+VERDE_PARADAS = "2E7D32"
+VERDE_BULTOS = "1F7A4D"
+VERDE_DINERO = "14532D"
+
 
 def _agregar_totales(ws, total_paradas, total_bultos, importes=None):
     """
@@ -48,8 +53,8 @@ def _agregar_totales(ws, total_paradas, total_bultos, importes=None):
     pagar. `importes` lleva lo que se paga por las paradas (todas y solo las
     entregadas), si la hoja tiene tarifas.
 
-    Los conteos de paradas van en rojo, los bultos en azul y el dinero en verde,
-    siempre con el importe formateado en dólares.
+    Los conteos de paradas, los bultos y el dinero van en verdes de distinto
+    tono, siempre con el importe formateado en dólares.
     """
     fila = ws.max_row + 2
 
@@ -65,26 +70,28 @@ def _agregar_totales(ws, total_paradas, total_bultos, importes=None):
             celda.number_format = MONEDA_USD
         fila += 1
 
-    escribir("TOTAL PARADAS PROVINCIA:", total_paradas, "C00000")
-    escribir("TOTAL BULTOS PROVINCIA:", total_bultos, "305496")
+    escribir("TOTAL PARADAS PROVINCIA:", total_paradas, VERDE_PARADAS)
+    escribir("TOTAL BULTOS PROVINCIA:", total_bultos, VERDE_BULTOS)
 
     if not importes:
         return
 
-    escribir("PARADAS CIUDAD:", importes["paradas_ciudad"], "C00000")
-    escribir("PARADAS MUNICIPIOS:", importes["paradas_municipios"], "C00000")
-    escribir("TOTAL A PAGAR CIUDAD:", importes["importe_ciudad"], "1F7A4D", True)
+    escribir("PARADAS CIUDAD:", importes["paradas_ciudad"], VERDE_PARADAS)
+    escribir("PARADAS MUNICIPIOS:", importes["paradas_municipios"], VERDE_PARADAS)
+    escribir(
+        "TOTAL A PAGAR CIUDAD:", importes["importe_ciudad"], VERDE_DINERO, True
+    )
     escribir(
         "TOTAL A PAGAR MUNICIPIOS:",
         importes["importe_municipios"],
-        "1F7A4D",
+        VERDE_DINERO,
         True,
     )
-    escribir("TOTAL A PAGAR (USD):", importes["total_importe"], "1F7A4D", True)
+    escribir("TOTAL A PAGAR (USD):", importes["total_importe"], VERDE_DINERO, True)
     escribir(
         "A PAGAR AL REPARTIDOR (ENTREGADAS, USD):",
         importes["importe_entregadas"],
-        "1F7A4D",
+        VERDE_DINERO,
         True,
     )
 
@@ -393,19 +400,41 @@ def exportar_por_municipios_excel(
 # ============================================================
 # EXPORTAR LA RUTA ORDENADA DE UN REPARTIDOR
 # ============================================================
+def _desglose_de_ruta(paradas: list[dict]) -> dict:
+    """
+    Paradas e importe de la cabecera provincial (la ciudad) y del resto, sobre
+    las paradas que lleva la hoja.
+    """
+    ciudad = [p for p in paradas if p.get("tipo") == "cabecera"]
+    municipios = [p for p in paradas if p.get("tipo") != "cabecera"]
+    return {
+        "paradas_ciudad": len(ciudad),
+        "paradas_municipios": len(municipios),
+        "importe_ciudad": round(sum(float(p.get("precio") or 0) for p in ciudad), 2),
+        "importe_municipios": round(
+            sum(float(p.get("precio") or 0) for p in municipios), 2
+        ),
+    }
+
+
 def _agregar_totales_ruta(hoja, ruta: dict) -> int:
     """Pie con el resumen de la ruta y el aviso de cómo se calculó.
 
-    Devuelve la fila de la nota final, para poder ajustarla al imprimir.
+    Lleva el mismo desglose que los demás pies del Excel: paradas e importe de
+    la cabecera provincial (la ciudad) y del resto de municipios. Devuelve la
+    fila de la nota final, para poder ajustarla al imprimir.
     """
     fila = hoja.max_row + 2
+    desglose = _desglose_de_ruta(ruta.get("paradas") or [])
     resumen = [
-        ("REPARTIDOR:", ruta["repartidor"]),
-        ("PROVINCIA:", ruta["provincia"]),
-        ("TOTAL PARADAS:", ruta["total_paradas"]),
-        ("TOTAL BULTOS:", ruta["total_bultos"]),
-        ("TOTAL PESO (KG):", ruta["total_peso"]),
-        ("DISTANCIA ESTIMADA (KM):", ruta["distancia_km"]),
+        ("REPARTIDOR:", ruta["repartidor"], None, False),
+        ("PROVINCIA:", ruta["provincia"], None, False),
+        ("TOTAL PARADAS:", ruta["total_paradas"], VERDE_PARADAS, False),
+        ("PARADAS CIUDAD:", desglose["paradas_ciudad"], VERDE_PARADAS, False),
+        ("PARADAS MUNICIPIOS:", desglose["paradas_municipios"], VERDE_PARADAS, False),
+        ("TOTAL BULTOS:", ruta["total_bultos"], VERDE_BULTOS, False),
+        ("TOTAL PESO (KG):", ruta["total_peso"], None, False),
+        ("DISTANCIA ESTIMADA (KM):", ruta["distancia_km"], None, False),
     ]
     origen = ruta.get("origen") or {}
     salida = {
@@ -414,25 +443,53 @@ def _agregar_totales_ruta(hoja, ruta: dict) -> int:
         "primera_parada": "Primera parada (sin salida ubicada)",
     }.get(origen.get("tipo"))
     if salida:
-        resumen.insert(1, ("SALIDA:", salida))
+        resumen.insert(1, ("SALIDA:", salida, None, False))
 
     if ruta.get("total_importe") is not None:
-        resumen.append(("TOTAL DE LAS PARADAS (USD):", ruta["total_importe"]))
+        resumen.append(
+            ("TOTAL A PAGAR CIUDAD:", desglose["importe_ciudad"], VERDE_DINERO, True)
+        )
+        resumen.append(
+            (
+                "TOTAL A PAGAR MUNICIPIOS:",
+                desglose["importe_municipios"],
+                VERDE_DINERO,
+                True,
+            )
+        )
+        resumen.append(
+            ("TOTAL DE LAS PARADAS (USD):", ruta["total_importe"], VERDE_DINERO, True)
+        )
     if ruta.get("paradas_entregadas") is not None:
-        resumen.append(("PARADAS ENTREGADAS:", ruta["paradas_entregadas"]))
+        resumen.append(
+            ("PARADAS ENTREGADAS:", ruta["paradas_entregadas"], VERDE_PARADAS, False)
+        )
     if ruta.get("importe_entregadas") is not None:
         resumen.append(
-            ("A PAGAR AL REPARTIDOR (ENTREGADAS, USD):", ruta["importe_entregadas"])
+            (
+                "A PAGAR AL REPARTIDOR (ENTREGADAS, USD):",
+                ruta["importe_entregadas"],
+                VERDE_DINERO,
+                True,
+            )
         )
 
     if ruta.get("aproximadas"):
-        resumen.append(("PARADAS CON UBICACIÓN APROXIMADA:", ruta["aproximadas"]))
+        resumen.append(
+            ("PARADAS CON UBICACIÓN APROXIMADA:", ruta["aproximadas"], None, False)
+        )
     if ruta.get("sin_ubicar"):
-        resumen.append(("PARADAS SIN UBICAR:", ruta["sin_ubicar"]))
+        resumen.append(("PARADAS SIN UBICAR:", ruta["sin_ubicar"], None, False))
 
-    for indice, (etiqueta, valor) in enumerate(resumen):
+    for indice, (etiqueta, valor, relleno, moneda) in enumerate(resumen):
         hoja.cell(row=fila + indice, column=1, value=etiqueta).font = Font(bold=True)
-        hoja.cell(row=fila + indice, column=2, value=valor)
+        celda = hoja.cell(row=fila + indice, column=2, value=valor)
+        celda.alignment = Alignment(horizontal="left")
+        if relleno:
+            celda.font = Font(bold=True, color="FFFFFF")
+            celda.fill = PatternFill("solid", fgColor=relleno)
+        if moneda:
+            celda.number_format = MONEDA_USD
 
     nota = fila + len(resumen) + 1
     celda = hoja.cell(

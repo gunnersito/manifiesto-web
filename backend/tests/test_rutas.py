@@ -9,6 +9,7 @@ import io
 import os
 
 import pandas as pd
+from openpyxl import load_workbook
 
 # config.py exige SECRET_KEY al importarse, igual que en test_api.py.
 os.environ.setdefault("SECRET_KEY", "clave-solo-para-pruebas")
@@ -18,7 +19,11 @@ os.environ.setdefault(
 os.environ.setdefault("SUPABASE_URL", "https://proyecto-de-pruebas.supabase.co")
 os.environ.setdefault("SUPABASE_KEY", "clave-solo-para-pruebas")
 
-from app.services.excel_exporter import exportar_ruta_repartidor_excel  # noqa: E402
+from app.services.excel_exporter import (  # noqa: E402
+    VERDE_DINERO,
+    VERDE_PARADAS,
+    exportar_ruta_repartidor_excel,
+)
 from app.services.rutas_service import (  # noqa: E402
     FACTOR_CARRETERA,
     distancia_km,
@@ -169,6 +174,85 @@ def test_el_excel_de_la_ruta_respeta_el_orden_de_la_pantalla():
         "Municipio", "Cabecera provincial",
     ]
     assert list(tabla["Importe (USD)"].head(2)) == [10.0, 5.0]
+
+
+def test_el_pie_de_la_ruta_desglosa_ciudad_y_municipios_en_orden():
+    # El pie del repartidor cierra con el mismo desglose que los demás Excel:
+    # paradas e importe de la ciudad y de los municipios, y el dinero en USD.
+    def parada(orden, municipio, tipo, precio, estado, precision="direccion"):
+        return {
+            "orden": orden,
+            "municipio": municipio,
+            "direccion": f"Calle {orden} #100",
+            "destinatario": "Cliente",
+            "telefono": "5555",
+            "hbls": [f"HBL-{orden}"],
+            "bultos": 1,
+            "peso": 3.0,
+            "estado": estado,
+            "tipo": tipo,
+            "precio": precio,
+            "tramo_km": 10.0 * orden,
+            "precision": precision,
+        }
+
+    ruta = {
+        "repartidor": "Luis",
+        "provincia": "PINAR DEL RIO",
+        "paradas": [
+            parada(1, "Pinar del Río", "cabecera", 5.0, "Entregada"),
+            parada(2, "Consolación del Sur", "municipio", 10.0, "Pendiente"),
+            parada(3, "Consolación del Sur", "municipio", 10.0, "Pendiente"),
+        ],
+        "distancia_km": 30.0,
+        "total_paradas": 3,
+        "total_bultos": 3,
+        "total_peso": 9.0,
+        "total_importe": 25.0,
+        "paradas_entregadas": 1,
+        "importe_entregadas": 5.0,
+        "aproximadas": 0,
+        "sin_ubicar": 0,
+    }
+
+    excel = exportar_ruta_repartidor_excel(ruta)
+    hoja = load_workbook(io.BytesIO(excel))["Ruta Luis"]
+
+    pie = {}
+    for fila in range(1, hoja.max_row + 1):
+        etiqueta = hoja.cell(row=fila, column=1).value
+        valor = hoja.cell(row=fila, column=2).value
+        if isinstance(etiqueta, str) and etiqueta.endswith(":") and valor is not None:
+            pie[etiqueta] = (fila, hoja.cell(row=fila, column=2))
+
+    orden = [
+        "TOTAL PARADAS:",
+        "PARADAS CIUDAD:",
+        "PARADAS MUNICIPIOS:",
+        "TOTAL BULTOS:",
+        "TOTAL A PAGAR CIUDAD:",
+        "TOTAL A PAGAR MUNICIPIOS:",
+        "TOTAL DE LAS PARADAS (USD):",
+        "A PAGAR AL REPARTIDOR (ENTREGADAS, USD):",
+    ]
+    filas = [pie[etiqueta][0] for etiqueta in orden]
+    assert filas == sorted(filas)
+
+    assert pie["TOTAL PARADAS:"][1].value == 3
+    assert pie["PARADAS CIUDAD:"][1].value == 1
+    assert pie["PARADAS MUNICIPIOS:"][1].value == 2
+    assert pie["TOTAL A PAGAR CIUDAD:"][1].value == 5.0
+    assert pie["TOTAL A PAGAR MUNICIPIOS:"][1].value == 20.0
+    assert pie["TOTAL DE LAS PARADAS (USD):"][1].value == 25.0
+    assert pie["A PAGAR AL REPARTIDOR (ENTREGADAS, USD):"][1].value == 5.0
+
+    # El dinero va en verde oscuro y con formato de moneda; los conteos, no.
+    for etiqueta in orden[4:]:
+        celda = pie[etiqueta][1]
+        assert celda.number_format == '"$"#,##0.00'
+        assert celda.fill.fgColor.rgb == f"00{VERDE_DINERO}"
+    assert pie["PARADAS CIUDAD:"][1].fill.fgColor.rgb == f"00{VERDE_PARADAS}"
+    assert pie["PARADAS CIUDAD:"][1].number_format == "General"
 
 
 def test_la_base_del_repartidor_manda_sobre_la_cabecera():

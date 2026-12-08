@@ -18,7 +18,12 @@ os.environ.setdefault("SUPABASE_KEY", "clave-solo-para-pruebas")
 import pandas as pd  # noqa: E402
 from openpyxl import Workbook  # noqa: E402
 
-from app.services.excel_exporter import _agregar_totales  # noqa: E402
+from app.services.excel_exporter import (  # noqa: E402
+    VERDE_BULTOS,
+    VERDE_DINERO,
+    VERDE_PARADAS,
+    _agregar_totales,
+)
 from app.services.tarifas_service import (  # noqa: E402
     aplicar_tarifas,
     importe_de_paradas,
@@ -127,10 +132,13 @@ def test_el_pie_del_excel_desglosa_ciudad_y_municipios_en_orden():
     valores = [hoja.cell(row=fila, column=2).value for fila in range(3, 11)]
     assert valores == [13, 19, 1, 2, 5.0, 20.0, 25.0, 15.0]
 
-    # Los conteos de paradas van en rojo y el dinero en verde.
-    assert hoja["B5"].fill.fgColor.rgb == "00C00000"
-    assert hoja["B6"].fill.fgColor.rgb == "00C00000"
-    assert hoja["B7"].fill.fgColor.rgb == "001F7A4D"
+    # El pie va en verdes: paradas, bultos y dinero se distinguen por el tono.
+    assert hoja["B3"].fill.fgColor.rgb == f"00{VERDE_PARADAS}"
+    assert hoja["B4"].fill.fgColor.rgb == f"00{VERDE_BULTOS}"
+    assert hoja["B5"].fill.fgColor.rgb == f"00{VERDE_PARADAS}"
+    assert hoja["B6"].fill.fgColor.rgb == f"00{VERDE_PARADAS}"
+    assert hoja["B7"].fill.fgColor.rgb == f"00{VERDE_DINERO}"
+    assert hoja["B10"].fill.fgColor.rgb == f"00{VERDE_DINERO}"
 
     # Los importes se leen como moneda, no como un número suelto.
     assert hoja["B7"].number_format == '"$"#,##0.00'

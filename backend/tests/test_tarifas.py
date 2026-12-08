@@ -115,6 +115,9 @@ def test_el_pie_del_excel_desglosa_ciudad_y_municipios_en_orden():
 
     hoja = Workbook().active
     hoja.append(["HBL", "Bultos"])
+    # En el detalle la columna D es la de "M3": seis caracteres, tan corta que
+    # el importe en dólares saldría como "#####".
+    hoja.column_dimensions["D"].width = 6
     _agregar_totales(hoja, 13, 19, importes)
 
     etiquetas = [hoja.cell(row=fila, column=1).value for fila in range(3, 11)]
@@ -148,3 +151,7 @@ def test_el_pie_del_excel_desglosa_ciudad_y_municipios_en_orden():
     assert hoja["D9"].number_format == '"$"#,##0.00'
     assert hoja["D10"].number_format == '"$"#,##0.00'
     assert hoja["D3"].number_format != '"$"#,##0.00'
+
+    # El pie ensancha la columna del valor para que el importe se lea entero.
+    ancho = hoja.column_dimensions["D"].width
+    assert ancho >= len(f"${max(valores):,.2f}")

@@ -48,6 +48,22 @@ TINTA = "333333"
 TINTA_TOTAL = "14532D"
 
 
+def _ancho_para_el_valor(filas) -> int:
+    """
+    Caracteres que necesita la columna del valor para que el importe se vea.
+
+    Excel pinta ``#####`` cuando el número no cabe en el ancho de su columna, y
+    en las hojas de detalle la columna D es la de ``M3``: seis caracteres, que
+    se comen los enteros pero no un importe con separador de miles y centavos.
+    """
+    necesarios = [
+        len(f"${valor:,.2f}") + 3  # el hueco de la negrita y el borde
+        for _, valor, moneda, _ in filas
+        if moneda and isinstance(valor, (int, float))
+    ]
+    return max(necesarios, default=0)
+
+
 def _escribir_pie(hoja, filas, fila_inicial):
     """
     Escribe el pie de totales: etiqueta a la izquierda y valor a la derecha.
@@ -82,6 +98,13 @@ def _escribir_pie(hoja, filas, fila_inicial):
         # El relleno de la etiqueta cubre lo fusionado; el del valor, su celda.
         texto.fill = relleno
         numero.fill = relleno
+
+    # Se ensancha solo la columna del valor, y solo si el pie lleva importes:
+    # así el número se lee entero sin tocar el ancho de la tabla.
+    ancho = _ancho_para_el_valor(filas)
+    if ancho:
+        columna = hoja.column_dimensions[get_column_letter(4)]
+        columna.width = max(columna.width or 0, ancho)
 
 
 def _agregar_totales(ws, total_paradas, total_bultos, importes=None):

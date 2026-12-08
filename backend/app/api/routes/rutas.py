@@ -17,7 +17,11 @@ import pandas as pd
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel
 
-from app.api.routes.manifiestos import verificar_admin, verificar_lector
+from app.api.routes.manifiestos import (
+    verificar_admin,
+    verificar_lector,
+    verificar_repartidor,
+)
 from app.core.config import (
     COL_BULTOS,
     COL_DIRECCION,
@@ -43,6 +47,8 @@ from app.core.database import (
     obtener_geocodificaciones,
     obtener_hbls_de_provincia,
     obtener_salida,
+    provincias_de_repartidor,
+    repartidor_de_usuario,
 )
 from app.services.estados_service import enriquecer_df_con_estados
 from app.services.excel_exporter import exportar_ruta_repartidor_excel
@@ -337,6 +343,100 @@ def borrar_punto_partida(punto_id: int):
 
 
 # ============================================================
+# MI RUTA (PERFIL DEL REPARTIDOR)
+# ============================================================
+# Estas rutas van antes de "/{manifiesto_id}": si no, FastAPI tomaría "mios"
+# como el id de un manifiesto. El nombre del repartidor sale siempre de la
+# sesión (verificar_repartidor), nunca de la URL ni del cuerpo.
+def _resumen_de_provincia(manifiesto_id: int, nombre: str, provincia: str) -> dict:
+    """Totales de la ruta de un repartidor en una provincia."""
+    ruta = _ruta_calculada(manifiesto_id, nombre, provincia, False)
+    paradas = ruta["paradas"]
+    return {
+        "provincia": provincia,
+        "municipios": ruta.get("municipios", []),
+        "paradas": ruta["total_paradas"],
+        "hbls": sum(len(parada["hbls"]) for parada in paradas),
+        "bultos": ruta["total_bultos"],
+        "peso": ruta["total_peso"],
+        "importe": ruta["total_importe"],
+        "paradas_entregadas": ruta["paradas_entregadas"],
+        "importe_entregadas": ruta["importe_entregadas"],
+        "pendientes": sum(
+            1 for parada in paradas if parada["estado"] not in ESTADOS_CERRADOS
+        ),
+        "distancia_km": ruta["distancia_km"],
+    }
+
+
+@router.get("/mios")
+def mis_provincias(
+    manifiesto_id: int = Query(...),
+    user: dict = Depends(verificar_repartidor),
+):
+    """Provincias y totales que tiene asignados la cuenta que pregunta."""
+    nombre = user["repartidor"]
+    provincias = [
+        _resumen_de_provincia(manifiesto_id, nombre, provincia)
+        for provincia in provincias_de_repartidor(manifiesto_id, nombre)
+    ]
+    return {
+        "repartidor": nombre,
+        "manifiesto_id": manifiesto_id,
+        "provincias": provincias,
+        "totales": {
+            "provincias": len(provincias),
+            "paradas": sum(p["paradas"] for p in provincias),
+            "hbls": sum(p["hbls"] for p in provincias),
+            "bultos": sum(p["bultos"] for p in provincias),
+            "peso": round(sum(p["peso"] for p in provincias), 1),
+            "importe": round(sum(p["importe"] for p in provincias), 2),
+            "pendientes": sum(p["pendientes"] for p in provincias),
+            "paradas_entregadas": sum(
+                p["paradas_entregadas"] for p in provincias
+            ),
+            "importe_entregadas": round(
+                sum(p["importe_entregadas"] for p in provincias), 2
+            ),
+        },
+    }
+
+
+@router.get("/mios/{provincia}")
+def mi_ruta_de_provincia(
+    provincia: str,
+    manifiesto_id: int = Query(...),
+    user: dict = Depends(verificar_repartidor),
+):
+    """Ruta ordenada del repartidor en una provincia.
+
+    Si la provincia no es suya, `_ruta_calculada` no encuentra municipios y
+    devuelve la ruta vacía: la cuenta no ve paradas de otro.
+    """
+    return _ruta_calculada(manifiesto_id, user["repartidor"], provincia, False)
+
+
+@router.get("/mios/{provincia}/excel")
+def mi_ruta_de_provincia_excel(
+    provincia: str,
+    manifiesto_id: int = Query(...),
+    user: dict = Depends(verificar_repartidor),
+):
+    """Descarga la provincia del repartidor con sus paradas, HBL y bultos."""
+    nombre = user["repartidor"]
+    ruta = _ruta_calculada(manifiesto_id, nombre, provincia, False)
+    excel = exportar_ruta_repartidor_excel(ruta)
+
+    return Response(
+        content=excel,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={
+            "Content-Disposition": f'attachment; filename="{_nombre_de_archivo(nombre, provincia)}"'
+        },
+    )
+
+
+# ============================================================
 # RESUMEN DE LA PROVINCIA
 # ============================================================
 @router.get("/{manifiesto_id}")
@@ -547,14 +647,41 @@ def _ruta_calculada(
     }
 
 
+def _nombre_de_archivo(nombre: str, provincia: str) -> str:
+    """Nombre del Excel de la ruta, sin caracteres que molesten al guardarlo."""
+    partes = [
+        re.sub(r"[^A-Za-z0-9_-]+", "_", texto).strip("_")
+        for texto in (nombre, provincia)
+    ]
+    return "ruta_" + "_".join(parte for parte in partes if parte) + ".xlsx"
+
+
+def _exigir_ruta_propia(payload: dict, nombre: str) -> None:
+    """
+    Una cuenta de reparto solo puede consultar su propia ruta.
+
+    Admin y guest se quedan como estaban: la pantalla de Rutas trabaja con
+    cualquier repartidor del manifiesto.
+    """
+    if payload.get("role") != "repartidor":
+        return
+    propio = repartidor_de_usuario(payload.get("sub"))
+    if not propio or propio != nombre:
+        raise HTTPException(
+            status_code=403, detail="Solo puedes consultar tu propia ruta"
+        )
+
+
 @router.get("/{manifiesto_id}/repartidor/{nombre}")
 def ruta_de_repartidor(
     manifiesto_id: int,
     nombre: str,
     provincia: str = Query(...),
     solo_pendientes: bool = Query(True),
+    payload: dict = Depends(verificar_lector),
 ):
     """Ruta del repartidor con sus paradas ya ordenadas."""
+    _exigir_ruta_propia(payload, nombre)
     return _ruta_calculada(manifiesto_id, nombre, provincia, solo_pendientes)
 
 
@@ -563,6 +690,7 @@ def exportar_ruta_de_repartidor(
     manifiesto_id: int,
     nombre: str,
     provincia: str = Query(...),
+    payload: dict = Depends(verificar_lector),
 ):
     """Descarga la ruta en Excel, en el mismo orden que la pantalla.
 
@@ -570,16 +698,16 @@ def exportar_ruta_de_repartidor(
     todos los estados: el filtro de cerradas es para trabajar en pantalla, pero
     el Excel es el justificante del pago y tiene que cuadrar entero.
     """
+    _exigir_ruta_propia(payload, nombre)
     ruta = _ruta_calculada(manifiesto_id, nombre, provincia, False)
     excel = exportar_ruta_repartidor_excel(ruta)
-
-    partes = [re.sub(r"[^A-Za-z0-9_-]+", "_", texto).strip("_") for texto in (nombre, provincia)]
-    archivo = "ruta_" + "_".join(parte for parte in partes if parte) + ".xlsx"
 
     return Response(
         content=excel,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers={"Content-Disposition": f'attachment; filename="{archivo}"'},
+        headers={
+            "Content-Disposition": f'attachment; filename="{_nombre_de_archivo(nombre, provincia)}"'
+        },
     )
 
 

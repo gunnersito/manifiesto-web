@@ -52,6 +52,7 @@ from app.core.database import (
     obtener_historial,
     eliminar_manifiesto,
     buscar_manifiesto_por_hash,
+    repartidor_de_usuario,
 )
 
 logger = logging.getLogger(__name__)
@@ -81,6 +82,23 @@ def verificar_admin(payload: dict = Depends(_payload_de_peticion)):
 
 def verificar_lector(payload: dict = Depends(_payload_de_peticion)):
     return payload
+
+def verificar_repartidor(payload: dict = Depends(_payload_de_peticion)):
+    """
+    Exige rol "repartidor" y devuelve el nombre vinculado a la cuenta.
+
+    El repartidor sale siempre de la base con el usuario del token, nunca de la
+    URL ni del cuerpo: así una cuenta solo puede ver lo suyo.
+    """
+    if payload.get("role") != "repartidor":
+        raise HTTPException(status_code=403, detail="No tienes perfil de repartidor")
+    nombre = repartidor_de_usuario(payload.get("sub"))
+    if not nombre:
+        raise HTTPException(
+            status_code=403,
+            detail="Tu usuario no tiene un repartidor asignado",
+        )
+    return {**payload, "repartidor": nombre}
 
 def validar_estado(estado: str) -> None:
     """Rechaza un estado que no esté en la lista, si se ha enviado uno."""

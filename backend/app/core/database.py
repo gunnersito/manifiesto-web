@@ -134,7 +134,8 @@ def init_db():
             username TEXT UNIQUE NOT NULL,
             password TEXT NOT NULL,
             role TEXT NOT NULL,
-            ultimo_manifiesto_id INTEGER
+            ultimo_manifiesto_id INTEGER,
+            repartidor TEXT
         )
     """)
 
@@ -142,6 +143,15 @@ def init_db():
     # (el login la consulta), así que la añadimos si falta.
     cursor.execute(
         "ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS ultimo_manifiesto_id INTEGER"
+    )
+
+    # Vínculo entre una cuenta y la etiqueta de reparto: el usuario con rol
+    # "repartidor" hereda los municipios asignados a ese nombre. El índice
+    # único evita que dos cuentas sean el mismo repartidor.
+    cursor.execute("ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS repartidor TEXT")
+    cursor.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_usuarios_repartidor "
+        "ON usuarios (repartidor) WHERE repartidor IS NOT NULL"
     )
 
     cursor.execute("""
@@ -850,15 +860,61 @@ def crear_repartidor(nombre: str) -> bool:
 
 
 def eliminar_repartidor(nombre: str) -> None:
-    """Borra el repartidor y deja sin asignar todos sus municipios."""
+    """
+    Borra el repartidor y deja sin asignar todos sus municipios.
+
+    La cuenta que tuviera ese repartidor se queda sin perfil: al no haber
+    vínculo, sus peticiones responden 403 en vez de mostrar datos ajenos.
+    """
     conn = get_db_connection()
     try:
         with conn.cursor() as cursor:
             cursor.execute(
                 "DELETE FROM asignaciones_repartidor WHERE repartidor = %s", (nombre,)
             )
+            cursor.execute(
+                "UPDATE usuarios SET repartidor = NULL WHERE repartidor = %s", (nombre,)
+            )
             cursor.execute("DELETE FROM repartidores WHERE nombre = %s", (nombre,))
         conn.commit()
+    finally:
+        conn.close()
+
+
+def repartidor_de_usuario(username: str) -> str | None:
+    """
+    Repartidor vinculado a una cuenta, o None si no tiene perfil.
+
+    El JOIN con `repartidores` descarta vínculos huérfanos: si la etiqueta se
+    borró, la cuenta no tiene repartidor aunque la columna guarde el nombre.
+    """
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                "SELECT u.repartidor FROM usuarios u "
+                "JOIN repartidores r ON r.nombre = u.repartidor "
+                "WHERE u.username = %s",
+                (username,),
+            )
+            fila = cursor.fetchone()
+            return fila[0] if fila else None
+    finally:
+        conn.close()
+
+
+def provincias_de_repartidor(manifiesto_id: int, nombre: str) -> list[str]:
+    """Provincias donde el repartidor tiene algún municipio en ese manifiesto."""
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                "SELECT DISTINCT provincia FROM asignaciones_repartidor "
+                "WHERE manifiesto_id = %s AND repartidor = %s "
+                "ORDER BY provincia",
+                (manifiesto_id, nombre),
+            )
+            return [fila[0] for fila in cursor.fetchall()]
     finally:
         conn.close()
 

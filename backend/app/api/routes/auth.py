@@ -37,7 +37,11 @@ async def login(data: LoginRequest, response: Response):
     conn = get_db_connection()
     cursor = conn.cursor()
     try:
-        cursor.execute("SELECT username, password, role, ultimo_manifiesto_id FROM usuarios WHERE username = %s", (data.username,))
+        cursor.execute(
+            "SELECT username, password, role, ultimo_manifiesto_id, repartidor "
+            "FROM usuarios WHERE username = %s",
+            (data.username,),
+        )
         user = cursor.fetchone()
     finally:
         cursor.close()
@@ -56,7 +60,8 @@ async def login(data: LoginRequest, response: Response):
     return {
         "role": user[2],
         "username": user[0],
-        "ultimo_manifiesto_id": user[3]
+        "ultimo_manifiesto_id": user[3],
+        "repartidor": user[4],
     }
 
 

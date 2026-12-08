@@ -9,6 +9,7 @@ import {
   AlertTriangle,
   Copy,
   Download,
+  KeyRound,
   Loader2,
   MapPin,
   Package,
@@ -35,6 +36,7 @@ import {
   corregirUbicacionParada,
   crearPuntoPartida,
   crearRepartidor,
+  crearUsuario,
   descargarRutaRepartidorExcel,
   eliminarPuntoPartida,
   eliminarRepartidor,
@@ -42,6 +44,7 @@ import {
   obtenerRepartidores,
   obtenerResumenRutas,
   obtenerRutaRepartidor,
+  obtenerUsuarios,
   prepararCoordenadas,
   quitarCorreccionParada,
   type ParadaRuta,
@@ -167,6 +170,14 @@ export default function RutasPage() {
   const [nuevoRepartidor, setNuevoRepartidor] = useState("");
   const [asignandoTodos, setAsignandoTodos] = useState(false);
   const [repartidorSel, setRepartidorSel] = useState("");
+  // Cuentas ya vinculadas a cada repartidor: {repartidor: username}.
+  const [accesos, setAccesos] = useState<Record<string, string>>({});
+  const [acceso, setAcceso] = useState<{
+    repartidor: string;
+    username: string;
+    password: string;
+  } | null>(null);
+  const [creandoAcceso, setCreandoAcceso] = useState(false);
   const [ruta, setRuta] = useState<RutaRepartidor | null>(null);
   const [cargandoRuta, setCargandoRuta] = useState(false);
   const [soloPendientes, setSoloPendientes] = useState(true);
@@ -272,6 +283,31 @@ export default function RutasPage() {
     }
   }, [manifiestoId, provincia, repartidorSel, soloPendientes, versionRuta]);
 
+  // Qué repartidores ya tienen cuenta. Solo el admin puede leer los usuarios.
+  const cargarAccesos = useCallback(async () => {
+    if (Cookies.get("role") !== "admin") return;
+    try {
+      const usuarios = await obtenerUsuarios();
+      const mapa: Record<string, string> = {};
+      for (const usuario of usuarios as {
+        username: string;
+        role: string;
+        repartidor?: string | null;
+      }[]) {
+        if (usuario.role === "repartidor" && usuario.repartidor) {
+          mapa[usuario.repartidor] = usuario.username;
+        }
+      }
+      setAccesos(mapa);
+    } catch {
+      // Sin esta lista la pantalla de rutas sigue funcionando igual.
+    }
+  }, []);
+
+  useEffect(() => {
+    cargarAccesos();
+  }, [cargarAccesos]);
+
   useEffect(() => {
     cargarResumen();
   }, [cargarResumen]);
@@ -371,6 +407,36 @@ export default function RutasPage() {
       toast.error("No se pudieron asignar los municipios");
     } finally {
       setAsignandoTodos(false);
+    }
+  };
+
+  // Sugiere un usuario a partir del nombre: «José Pérez» → «joseperez».
+  const abrirAcceso = (nombre: string) => {
+    setAcceso({
+      repartidor: nombre,
+      username: normalizarTexto(nombre).replace(/[^a-z0-9]+/g, ""),
+      password: "",
+    });
+  };
+
+  const crearAcceso = async (evento: React.FormEvent) => {
+    evento.preventDefault();
+    if (!acceso) return;
+    setCreandoAcceso(true);
+    try {
+      await crearUsuario({
+        username: acceso.username.trim(),
+        password: acceso.password,
+        role: "repartidor",
+        repartidor: acceso.repartidor,
+      });
+      toast.success(`Acceso creado para ${acceso.repartidor}`);
+      setAcceso(null);
+      await cargarAccesos();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.detail || "No se pudo crear el acceso");
+    } finally {
+      setCreandoAcceso(false);
     }
   };
 
@@ -853,8 +919,20 @@ export default function RutasPage() {
                                   {usd(datos?.importe_entregadas)} USD a pagar
                                 </span>{" "}
                                 ({datos?.paradas_entregadas ?? 0} entregada(s))
+                                {accesos[nombre] ? ` · acceso: ${accesos[nombre]}` : ""}
                               </div>
                             </button>
+                            {isAdmin && !accesos[nombre] && (
+                              <button
+                                type="button"
+                                onClick={() => abrirAcceso(nombre)}
+                                className="rounded-md p-2 text-slate-400 transition-colors hover:bg-primary/5 hover:text-primary"
+                                aria-label={`Crear acceso para ${nombre}`}
+                                title="Crear acceso"
+                              >
+                                <KeyRound className="h-4 w-4" />
+                              </button>
+                            )}
                             {isAdmin && (
                               <button
                                 type="button"
@@ -1650,6 +1728,81 @@ export default function RutasPage() {
             </div>
           </div>
         )}
+      </Modal>
+
+      <Modal
+        isOpen={acceso !== null}
+        onClose={() => setAcceso(null)}
+        title="Crear acceso"
+      >
+        <form onSubmit={crearAcceso} className="space-y-4">
+          <p className="text-sm text-slate-600">
+            Cuenta para <b>{acceso?.repartidor}</b>. Entrará con su usuario y verá
+            solo sus provincias y municipios.
+          </p>
+          <div>
+            <label
+              htmlFor="acceso-usuario"
+              className="mb-1 block text-sm font-medium text-slate-700"
+            >
+              Usuario
+            </label>
+            <input
+              id="acceso-usuario"
+              required
+              value={acceso?.username ?? ""}
+              onChange={(evento) =>
+                setAcceso((actual) =>
+                  actual ? { ...actual, username: evento.target.value } : actual
+                )
+              }
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-primary focus:outline-none"
+            />
+          </div>
+          <div>
+            <label
+              htmlFor="acceso-password"
+              className="mb-1 block text-sm font-medium text-slate-700"
+            >
+              Contraseña
+            </label>
+            <input
+              id="acceso-password"
+              required
+              minLength={8}
+              type="password"
+              value={acceso?.password ?? ""}
+              onChange={(evento) =>
+                setAcceso((actual) =>
+                  actual ? { ...actual, password: evento.target.value } : actual
+                )
+              }
+              placeholder="Al menos 8 caracteres"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-primary focus:outline-none"
+            />
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setAcceso(null)}
+              className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={creandoAcceso}
+              className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-primary/90 disabled:opacity-60"
+            >
+              {creandoAcceso ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <KeyRound className="h-4 w-4" />
+              )}
+              Crear acceso
+            </button>
+          </div>
+        </form>
       </Modal>
 
       <Modal

@@ -436,6 +436,9 @@ export async function logoutRequest() {
 export interface UsuarioSistema {
   username: string;
   role: string;
+  // Solo en las cuentas con rol "repartidor": la etiqueta de reparto a la que
+  // está vinculada la cuenta.
+  repartidor?: string | null;
 }
 
 export const obtenerUsuarios = async () => {
@@ -456,7 +459,10 @@ export const eliminarUsuario = async (username: string) => {
   return res.data;
 };
 
-export const actualizarUsuario = async (username: string, data: { password?: string, role?: string }) => {
+export const actualizarUsuario = async (
+  username: string,
+  data: { password?: string, role?: string, repartidor?: string | null }
+) => {
   const res = await api.put(`/usuarios/${username}`, data);
   return res.data;
 };
@@ -706,6 +712,93 @@ export async function descargarRutaRepartidorExcel(
   const link = document.createElement("a");
   link.href = window.URL.createObjectURL(blob);
   link.download = `ruta_${nombre}_${provincia}.xlsx`.replace(/[^\w.\-]+/g, "_");
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  window.URL.revokeObjectURL(link.href);
+}
+
+
+// ============================================================
+// MI RUTA (LO QUE VE LA CUENTA DE REPARTO)
+// ============================================================
+// Todo sale del repartidor de la sesión: la cuenta no manda su nombre, así que
+// no puede pedir la ruta de otra.
+export interface ProvinciaMiRuta {
+  provincia: string;
+  municipios: string[];
+  paradas: number;
+  hbls: number;
+  bultos: number;
+  peso: number;
+  importe: number;
+  paradas_entregadas: number;
+  importe_entregadas: number;
+  pendientes: number;
+  distancia_km: number;
+}
+
+export interface MiRuta {
+  repartidor: string;
+  manifiesto_id: number;
+  provincias: ProvinciaMiRuta[];
+  totales: {
+    provincias: number;
+    paradas: number;
+    hbls: number;
+    bultos: number;
+    peso: number;
+    importe: number;
+    pendientes: number;
+    paradas_entregadas: number;
+    importe_entregadas: number;
+  };
+}
+
+export async function obtenerMiPerfilRepartidor(): Promise<{
+  username: string;
+  repartidor: string;
+}> {
+  const response = await api.get("/usuarios/perfil/repartidor");
+  return response.data;
+}
+
+export async function obtenerMiRuta(manifiestoId: number): Promise<MiRuta> {
+  const params = new URLSearchParams({ manifiesto_id: String(manifiestoId) });
+  const response = await api.get(`/rutas/mios?${params.toString()}`);
+  return response.data;
+}
+
+export async function obtenerMiRutaProvincia(
+  manifiestoId: number,
+  provincia: string
+): Promise<RutaRepartidor> {
+  const params = new URLSearchParams({ manifiesto_id: String(manifiestoId) });
+  const response = await api.get(
+    `/rutas/mios/${encodeURIComponent(provincia)}?${params.toString()}`
+  );
+  return response.data;
+}
+
+// Descarga la provincia con todas sus paradas, HBL y bultos, en el orden de la
+// pantalla y con el pie de totales del Excel de rutas.
+export async function descargarMiRutaExcel(
+  manifiestoId: number,
+  provincia: string
+): Promise<void> {
+  const params = new URLSearchParams({ manifiesto_id: String(manifiestoId) });
+  const response = await api.get(
+    `/rutas/mios/${encodeURIComponent(provincia)}/excel?${params.toString()}`,
+    { responseType: "blob", timeout: 120000 }
+  );
+
+  const blob = new Blob([response.data], {
+    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  });
+
+  const link = document.createElement("a");
+  link.href = window.URL.createObjectURL(blob);
+  link.download = `ruta_${provincia}.xlsx`.replace(/[^\w.\-]+/g, "_");
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);

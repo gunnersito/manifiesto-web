@@ -314,7 +314,10 @@ def test_el_excel_de_la_ruta_lleva_todos_los_estados(monkeypatch):
         }
 
     monkeypatch.setattr(rutas_api, "_ruta_calculada", ruta_completa)
-    respuesta = rutas_api.exportar_ruta_de_repartidor(7, "Luis", "PINAR DEL RIO")
+    # La sesión se pasa explícita: se llama a la función sin pasar por FastAPI.
+    respuesta = rutas_api.exportar_ruta_de_repartidor(
+        7, "Luis", "PINAR DEL RIO", payload={"role": "admin", "sub": "admin"}
+    )
 
     # Se pide la ruta entera, sin el filtro de pendientes.
     assert pedidas == [False]

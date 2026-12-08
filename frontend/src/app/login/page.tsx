@@ -29,7 +29,10 @@ export default function LoginPage() {
         localStorage.removeItem("manifiesto_id");
       }
 
-      window.location.href = "/manifiestos";
+      // La cuenta de reparto entra directo a su ruta: no tiene nada que hacer
+      // en el listado de manifiestos.
+      window.location.href =
+        data.role === "repartidor" ? "/mi-ruta" : "/manifiestos";
     } catch (err: any) {
       setError(err.response?.data?.detail || "Error al iniciar sesión");
     }

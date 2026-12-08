@@ -9,6 +9,7 @@ y repetir el mismo estado no añade filas.
 """
 import os
 from io import BytesIO
+from urllib.parse import quote
 
 # Se definen antes de importar la app: config.py y database.py leen el entorno.
 os.environ.setdefault("SECRET_KEY", "clave-solo-para-pruebas")
@@ -47,6 +48,19 @@ HBL_ENRIQUECIDO = "PRUEBA-HISTORIAL-ENRIQUECIDO"
 USUARIO_PRUEBA = "prueba_historial"
 CLAVE_PRUEBA = "clave-solo-para-pruebas"
 
+# Cuentas y etiquetas de reparto de las pruebas del vínculo usuarios.repartidor.
+USUARIO_REPARTIDOR = "prueba_repartidor"
+USUARIO_REPARTIDOR_2 = "prueba_repartidor_2"
+USUARIO_GUEST_ACCESO = "prueba_guest_acceso"
+REPARTIDOR_ACCESO = "Repartidor Prueba Acceso"
+REPARTIDOR_ACCESO_2 = "Repartidor Prueba Acceso 2"
+
+# Etiquetas y cuentas de las pruebas de /mi-ruta: cada repartidor ve solo lo suyo.
+REPARTIDOR_MIO_A = "Repartidor Prueba Ruta A"
+REPARTIDOR_MIO_B = "Repartidor Prueba Ruta B"
+USUARIO_MIO_A = "prueba_mi_ruta_a"
+USUARIO_MIO_B = "prueba_mi_ruta_b"
+
 # Manifiesto propio para probar el listado filtrado por parada.
 HASH_MANIFIESTO_PARADA = "prueba-hbls-por-parada"
 HBL_PARADA = ["PRUEBA-PARADA-A", "PRUEBA-PARADA-B", "PRUEBA-PARADA-OTRA"]
@@ -63,6 +77,20 @@ def cliente():
 def _borrar_datos_de_prueba():
     """Deja limpias las filas que crean estas pruebas (CI y ejecuciones locales)."""
     hbls = [HBL_USUARIO, HBL_DEDUPE, HBL_MASIVO_A, HBL_MASIVO_B, HBL_ENRIQUECIDO]
+    usuarios = [
+        USUARIO_PRUEBA,
+        USUARIO_REPARTIDOR,
+        USUARIO_REPARTIDOR_2,
+        USUARIO_GUEST_ACCESO,
+        USUARIO_MIO_A,
+        USUARIO_MIO_B,
+    ]
+    repartidores = [
+        REPARTIDOR_ACCESO,
+        REPARTIDOR_ACCESO_2,
+        REPARTIDOR_MIO_A,
+        REPARTIDOR_MIO_B,
+    ]
     conn = get_db_connection()
     try:
         with conn.cursor() as cursor:
@@ -71,8 +99,9 @@ def _borrar_datos_de_prueba():
             )
             cursor.execute("DELETE FROM entregas WHERE hbl = ANY(%s)", (hbls,))
             cursor.execute("DELETE FROM hbls WHERE hbl = ANY(%s)", (hbls,))
+            cursor.execute("DELETE FROM usuarios WHERE username = ANY(%s)", (usuarios,))
             cursor.execute(
-                "DELETE FROM usuarios WHERE username = %s", (USUARIO_PRUEBA,)
+                "DELETE FROM repartidores WHERE nombre = ANY(%s)", (repartidores,)
             )
             # Los HBLs del manifiesto de prueba caen con él (ON DELETE CASCADE).
             cursor.execute(
@@ -576,3 +605,335 @@ def test_cors_acepta_solo_el_origen_configurado(cliente):
 
     ajeno = cliente.get("/health", headers={"Origin": "https://otra-web.example"})
     assert ajeno.headers.get("access-control-allow-origin") is None
+
+
+# ============================================================
+# VÍNCULO USUARIO ↔ REPARTIDOR
+# ============================================================
+def _crear_repartidor(cliente: TestClient, nombre: str) -> None:
+    respuesta = cliente.post("/api/rutas/repartidores", json={"nombre": nombre})
+    assert respuesta.status_code == 200, respuesta.text
+
+
+def test_un_usuario_repartidor_necesita_un_repartidor_que_exista(cliente):
+    """Sin repartidor, o con uno que no está dado de alta, no se crea la cuenta."""
+    _login(cliente, *ADMIN)
+    sin_nombre = cliente.post(
+        "/api/usuarios/",
+        json={
+            "username": USUARIO_REPARTIDOR,
+            "password": CLAVE_PRUEBA,
+            "role": "repartidor",
+        },
+    )
+    assert sin_nombre.status_code == 400, sin_nombre.text
+
+    inventado = cliente.post(
+        "/api/usuarios/",
+        json={
+            "username": USUARIO_REPARTIDOR,
+            "password": CLAVE_PRUEBA,
+            "role": "repartidor",
+            "repartidor": "No Existe",
+        },
+    )
+    assert inventado.status_code == 404, inventado.text
+
+    # Ninguno de los dos intentos dejó la cuenta creada.
+    listado = cliente.get("/api/usuarios/").json()
+    assert all(u["username"] != USUARIO_REPARTIDOR for u in listado)
+
+
+def test_el_acceso_queda_vinculado_al_repartidor(cliente):
+    _login(cliente, *ADMIN)
+    for nombre in (REPARTIDOR_ACCESO, REPARTIDOR_ACCESO_2):
+        _crear_repartidor(cliente, nombre)
+
+    creado = cliente.post(
+        "/api/usuarios/",
+        json={
+            "username": USUARIO_REPARTIDOR,
+            "password": CLAVE_PRUEBA,
+            "role": "repartidor",
+            "repartidor": REPARTIDOR_ACCESO,
+        },
+    )
+    assert creado.status_code == 200, creado.text
+
+    fila = next(
+        u
+        for u in cliente.get("/api/usuarios/").json()
+        if u["username"] == USUARIO_REPARTIDOR
+    )
+    assert fila["role"] == "repartidor"
+    assert fila["repartidor"] == REPARTIDOR_ACCESO
+
+
+def test_una_cuenta_por_repartidor(cliente):
+    """Dos logins no pueden ver la misma ruta: el repartidor es único."""
+    _login(cliente, *ADMIN)
+    repetido = cliente.post(
+        "/api/usuarios/",
+        json={
+            "username": USUARIO_REPARTIDOR_2,
+            "password": CLAVE_PRUEBA,
+            "role": "repartidor",
+            "repartidor": REPARTIDOR_ACCESO,
+        },
+    )
+    assert repetido.status_code == 409, repetido.text
+
+
+def test_el_repartidor_ve_su_perfil_y_los_demas_no(cliente):
+    _login(cliente, USUARIO_REPARTIDOR, CLAVE_PRUEBA)
+    perfil = cliente.get("/api/usuarios/perfil/repartidor")
+    assert perfil.status_code == 200, perfil.text
+    assert perfil.json() == {
+        "username": USUARIO_REPARTIDOR,
+        "repartidor": REPARTIDOR_ACCESO,
+    }
+
+    # Admin y guest no son repartidores aunque tengan sesión válida.
+    _login(cliente, *ADMIN)
+    assert cliente.get("/api/usuarios/perfil/repartidor").status_code == 403
+
+    assert cliente.post(
+        "/api/usuarios/",
+        json={
+            "username": USUARIO_GUEST_ACCESO,
+            "password": CLAVE_PRUEBA,
+            "role": "guest",
+        },
+    ).status_code == 200
+    _login(cliente, USUARIO_GUEST_ACCESO, CLAVE_PRUEBA)
+    assert cliente.get("/api/usuarios/perfil/repartidor").status_code == 403
+
+
+def test_al_cambiar_de_rol_la_cuenta_suelta_el_repartidor(cliente):
+    """Dejar de ser repartidor libera el nombre para otra cuenta."""
+    _login(cliente, *ADMIN)
+    creado = cliente.post(
+        "/api/usuarios/",
+        json={
+            "username": USUARIO_REPARTIDOR_2,
+            "password": CLAVE_PRUEBA,
+            "role": "repartidor",
+            "repartidor": REPARTIDOR_ACCESO_2,
+        },
+    )
+    assert creado.status_code == 200, creado.text
+
+    cambio = cliente.put(f"/api/usuarios/{USUARIO_REPARTIDOR_2}", json={"role": "guest"})
+    assert cambio.status_code == 200, cambio.text
+
+    fila = next(
+        u
+        for u in cliente.get("/api/usuarios/").json()
+        if u["username"] == USUARIO_REPARTIDOR_2
+    )
+    assert fila["role"] == "guest"
+    assert fila["repartidor"] is None
+
+    # El repartidor liberado se puede vincular a otra cuenta (que puede
+    # haberse creado en una prueba anterior).
+    cliente.post(
+        "/api/usuarios/",
+        json={
+            "username": USUARIO_GUEST_ACCESO,
+            "password": CLAVE_PRUEBA,
+            "role": "guest",
+        },
+    )
+    otro = cliente.put(
+        f"/api/usuarios/{USUARIO_GUEST_ACCESO}",
+        json={"role": "repartidor", "repartidor": REPARTIDOR_ACCESO_2},
+    )
+    assert otro.status_code == 200, otro.text
+
+
+# Va al final: borra la etiqueta que usan las pruebas anteriores.
+def test_borrar_el_repartidor_deja_la_cuenta_sin_perfil(cliente):
+    _login(cliente, *ADMIN)
+    borrado = cliente.delete(
+        f"/api/rutas/repartidores/{quote(REPARTIDOR_ACCESO)}"
+    )
+    assert borrado.status_code == 200, borrado.text
+
+    fila = next(
+        u
+        for u in cliente.get("/api/usuarios/").json()
+        if u["username"] == USUARIO_REPARTIDOR
+    )
+    assert fila["repartidor"] is None
+
+    # La cuenta sigue entrando, pero ya no tiene perfil de reparto.
+    _login(cliente, USUARIO_REPARTIDOR, CLAVE_PRUEBA)
+    perfil = cliente.get("/api/usuarios/perfil/repartidor")
+    assert perfil.status_code == 403, perfil.text
+    assert "repartidor" in perfil.json()["detail"].lower()
+
+
+# ============================================================
+# MI RUTA (PERFIL DEL REPARTIDOR)
+# ============================================================
+def _agregar_parada(
+    manifiesto_id: int, hbl: str, provincia: str, municipio: str
+) -> None:
+    """Suma una parada en otra provincia, para separar los dos repartidores."""
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                """
+                INSERT INTO hbls (
+                    manifiesto_id, hbl, provincia, municipio, direccion,
+                    remitente, destinatario, telefono, contenido,
+                    bultos, peso, parada, datos_extra
+                ) VALUES (%s, %s, %s, %s, 'CALLE 9', '', '', '', '', 2, 2.5, 1, '{}')
+                """,
+                (manifiesto_id, hbl, provincia, municipio),
+            )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def _preparar_dos_repartidores(cliente: TestClient) -> tuple[int, str, str]:
+    """Manifiesto con dos municipios y una cuenta vinculada a cada repartidor."""
+    _login(cliente, *ADMIN)
+
+    # Las pruebas comparten la base del módulo: se parte de cero para poder
+    # repetir el montaje en cada una.
+    for usuario in (USUARIO_MIO_A, USUARIO_MIO_B):
+        cliente.delete(f"/api/usuarios/{usuario}")
+    for nombre in (REPARTIDOR_MIO_A, REPARTIDOR_MIO_B):
+        cliente.delete(f"/api/rutas/repartidores/{quote(nombre)}")
+
+    manifiesto_id = _crear_manifiesto_con_paradas()
+    _agregar_parada(manifiesto_id, "PRUEBA-PARADA-D", "OTRA-PROVINCIA", "MUNICIPIO-AJENO")
+
+    for nombre, usuario in (
+        (REPARTIDOR_MIO_A, USUARIO_MIO_A),
+        (REPARTIDOR_MIO_B, USUARIO_MIO_B),
+    ):
+        _crear_repartidor(cliente, nombre)
+        creado = cliente.post(
+            "/api/usuarios/",
+            json={
+                "username": usuario,
+                "password": CLAVE_PRUEBA,
+                "role": "repartidor",
+                "repartidor": nombre,
+            },
+        )
+        assert creado.status_code == 200, creado.text
+
+    for provincia, municipio, nombre in (
+        ("PROVINCIA-PRUEBA", "MUNICIPIO-PRUEBA", REPARTIDOR_MIO_A),
+        ("OTRA-PROVINCIA", "MUNICIPIO-AJENO", REPARTIDOR_MIO_B),
+    ):
+        asignada = cliente.put(
+            "/api/rutas/asignaciones",
+            json={
+                "manifiesto_id": manifiesto_id,
+                "provincia": provincia,
+                "municipio": municipio,
+                "repartidor": nombre,
+            },
+        )
+        assert asignada.status_code == 200, asignada.text
+
+    return manifiesto_id, REPARTIDOR_MIO_A, REPARTIDOR_MIO_B
+
+
+def test_mi_ruta_solo_trae_lo_asignado_a_la_cuenta(cliente):
+    manifiesto_id, _, _ = _preparar_dos_repartidores(cliente)
+
+    _login(cliente, USUARIO_MIO_A, CLAVE_PRUEBA)
+    propia = cliente.get("/api/rutas/mios", params={"manifiesto_id": manifiesto_id})
+    assert propia.status_code == 200, propia.text
+    cuerpo = propia.json()
+    assert cuerpo["repartidor"] == REPARTIDOR_MIO_A
+    assert [p["provincia"] for p in cuerpo["provincias"]] == ["PROVINCIA-PRUEBA"]
+    assert cuerpo["provincias"][0]["municipios"] == ["MUNICIPIO-PRUEBA"]
+    # El municipio tiene dos paradas (CALLE 1 con dos HBL y CALLE 2 con uno).
+    assert cuerpo["totales"]["paradas"] == 2
+    assert cuerpo["totales"]["hbls"] == 3
+    assert cuerpo["totales"]["bultos"] == 3
+
+    detalle = cliente.get(
+        "/api/rutas/mios/PROVINCIA-PRUEBA",
+        params={"manifiesto_id": manifiesto_id},
+    )
+    assert detalle.status_code == 200, detalle.text
+    paradas = detalle.json()["paradas"]
+    assert [p["municipio"] for p in paradas] == [
+        "MUNICIPIO-PRUEBA",
+        "MUNICIPIO-PRUEBA",
+    ]
+    assert sorted(h for p in paradas for h in p["hbls"]) == sorted(HBL_PARADA)
+    assert sum(p["bultos"] for p in paradas) == 3
+
+    # Una provincia que existe pero es de otro no devuelve ninguna parada.
+    ajena = cliente.get(
+        "/api/rutas/mios/OTRA-PROVINCIA",
+        params={"manifiesto_id": manifiesto_id},
+    )
+    assert ajena.status_code == 200, ajena.text
+    assert ajena.json()["paradas"] == []
+
+    excel = cliente.get(
+        "/api/rutas/mios/PROVINCIA-PRUEBA/excel",
+        params={"manifiesto_id": manifiesto_id},
+    )
+    assert excel.status_code == 200, excel.text
+    assert excel.content[:2] == b"PK"
+
+    # El otro repartidor ve su municipio y solo el suyo.
+    _login(cliente, USUARIO_MIO_B, CLAVE_PRUEBA)
+    otro = cliente.get(
+        "/api/rutas/mios", params={"manifiesto_id": manifiesto_id}
+    ).json()
+    assert [p["provincia"] for p in otro["provincias"]] == ["OTRA-PROVINCIA"]
+    assert otro["provincias"][0]["municipios"] == ["MUNICIPIO-AJENO"]
+    assert otro["totales"]["paradas"] == 1
+    assert otro["totales"]["hbls"] == 1
+
+    suya = cliente.get(
+        "/api/rutas/mios/OTRA-PROVINCIA",
+        params={"manifiesto_id": manifiesto_id},
+    )
+    assert len(suya.json()["paradas"]) == 1
+
+
+def test_una_cuenta_de_reparto_no_ve_la_ruta_de_otra(cliente):
+    manifiesto_id, nombre_a, nombre_b = _preparar_dos_repartidores(cliente)
+    params = {"provincia": "PROVINCIA-PRUEBA"}
+
+    _login(cliente, USUARIO_MIO_A, CLAVE_PRUEBA)
+    ajeno = cliente.get(
+        f"/api/rutas/{manifiesto_id}/repartidor/{quote(nombre_b)}", params=params
+    )
+    assert ajeno.status_code == 403, ajeno.text
+    ajeno_excel = cliente.get(
+        f"/api/rutas/{manifiesto_id}/repartidor/{quote(nombre_b)}/excel",
+        params=params,
+    )
+    assert ajeno_excel.status_code == 403, ajeno_excel.text
+
+    # La suya sí, que es lo que usa la pantalla de Rutas y el perfil.
+    propia = cliente.get(
+        f"/api/rutas/{manifiesto_id}/repartidor/{quote(nombre_a)}", params=params
+    )
+    assert propia.status_code == 200, propia.text
+
+    # El admin sigue consultando cualquiera desde la pantalla de Rutas.
+    _login(cliente, *ADMIN)
+    assert cliente.get(
+        f"/api/rutas/{manifiesto_id}/repartidor/{quote(nombre_b)}", params=params
+    ).status_code == 200
+
+    # Admin y guest no tienen perfil de reparto.
+    assert cliente.get(
+        "/api/rutas/mios", params={"manifiesto_id": manifiesto_id}
+    ).status_code == 403

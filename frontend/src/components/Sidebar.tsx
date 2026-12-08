@@ -17,6 +17,7 @@ import {
   Package,
   Route,
   Settings,
+  Truck,
   Upload,
   User,
   X,
@@ -57,6 +58,7 @@ const GRUPOS: GrupoMenu[] = [
       { href: "/registros", label: "Registros", icon: List },
       { href: "/provincias", label: "Provincias", icon: MapPin },
       { href: "/rutas", label: "Rutas", icon: Route },
+      { href: "/mi-ruta", label: "Mi ruta", icon: Truck },
     ],
   },
   {
@@ -80,6 +82,7 @@ export default function Sidebar() {
   const [collapsed, setCollapsed] = useState(false);
   const [abierto, setAbierto] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [esRepartidor, setEsRepartidor] = useState(false);
   const pathname = usePathname();
   const [username, setUsername] = useState("");
 
@@ -90,7 +93,9 @@ export default function Sidebar() {
       setCollapsed(true);
     }
     // Verificar rol solo en el cliente
-    setIsAdmin(Cookies.get("role") === "admin");
+    const rol = Cookies.get("role");
+    setIsAdmin(rol === "admin");
+    setEsRepartidor(rol === "repartidor");
     setUsername(Cookies.get("username") || "Usuario");
   }, []);
 
@@ -112,9 +117,13 @@ export default function Sidebar() {
     esActiva(item.href)
   );
 
-  // Los invitados no ven "Subir" ni "Configuración".
-  const puedeVer = (href: string) =>
-    isAdmin || (href !== "/" && href !== "/configuracion");
+  // Los invitados no ven "Subir" ni "Configuración". La cuenta de reparto solo
+  // tiene su ruta y su perfil: el resto de la operación no es suya.
+  const puedeVer = (href: string) => {
+    if (isAdmin) return true;
+    if (esRepartidor) return href === "/mi-ruta" || href === "/perfil";
+    return href !== "/" && href !== "/configuracion";
+  };
 
   return (
     <TooltipProvider delay={200}>

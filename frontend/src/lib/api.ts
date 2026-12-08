@@ -42,6 +42,8 @@ export interface ParadaInfo {
   Bultos: number;
   "Peso (Kg)": number;
   Estado?: string;
+  "Tipo de parada"?: "Cabecera provincial" | "Municipio";
+  "Importe (USD)"?: number;
 }
 
 export interface ParadasResponse {
@@ -49,6 +51,9 @@ export interface ParadasResponse {
   total_paradas: number;
   total_hbls: number;
   total_hbls_sin_filtro?: number;
+  total_importe?: number;
+  paradas_entregadas?: number;
+  importe_entregadas?: number;
   paradas: ParadaInfo[];
 }
 
@@ -469,7 +474,15 @@ export async function buscarParadasPorMunicipio(manifiestoId: number, municipio:
 // ============================================================
 // RUTAS DE REPARTO
 // ============================================================
-export interface MunicipioRuta {
+// Lo que se paga por las paradas: `importe` cuenta todas y las otras dos solo
+// las que están en estado Entregada, que es lo que se le paga al repartidor.
+export interface ImportesParada {
+  importe: number;
+  paradas_entregadas: number;
+  importe_entregadas: number;
+}
+
+export interface MunicipioRuta extends ImportesParada {
   municipio: string;
   paradas: number;
   bultos: number;
@@ -477,7 +490,7 @@ export interface MunicipioRuta {
   repartidor: string | null;
 }
 
-export interface RepartidorRuta {
+export interface RepartidorRuta extends ImportesParada {
   nombre: string;
   municipios: string[];
   paradas: number;
@@ -490,6 +503,9 @@ export interface ResumenRutas {
   repartidores: RepartidorRuta[];
   total_paradas: number;
   total_bultos: number;
+  total_importe: number;
+  paradas_entregadas: number;
+  importe_entregadas: number;
   pendientes_geocodificar: number;
   fallidas: number;
   corregidas: number;
@@ -508,6 +524,8 @@ export interface ParadaRuta {
   bultos: number;
   peso: number;
   estado: string;
+  tipo: "cabecera" | "municipio";
+  precio: number;
   lat: number | null;
   lon: number | null;
   precision: "direccion" | "municipio" | "manual" | null;
@@ -564,6 +582,9 @@ export interface RutaRepartidor {
   total_paradas: number;
   total_bultos: number;
   total_peso: number;
+  total_importe: number;
+  paradas_entregadas: number;
+  importe_entregadas: number;
   sin_ubicar: number;
   aproximadas: number;
   mensaje?: string | null;
@@ -765,6 +786,31 @@ export async function buscarPuntoPartida(
     { direccion, municipio, provincia },
     { timeout: 60000 }
   );
+  return response.data;
+}
+
+// ============================================================
+// TARIFAS POR PARADA
+// ============================================================
+// Dos precios (cabecera provincial y resto de municipios) y qué municipio es
+// la cabecera de cada provincia. El precio se aplica al calcular las paradas.
+export interface Tarifas {
+  precio_cabecera: number;
+  precio_municipio: number;
+  cabeceras: Record<string, string>;
+}
+
+export async function obtenerTarifas(): Promise<Tarifas> {
+  const response = await api.get("/tarifas");
+  return response.data;
+}
+
+export async function guardarTarifas(datos: {
+  precio_cabecera: number;
+  precio_municipio: number;
+  cabeceras: { provincia: string; municipio: string }[];
+}): Promise<Tarifas> {
+  const response = await api.put("/tarifas", datos);
   return response.data;
 }
 

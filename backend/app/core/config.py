@@ -96,6 +96,34 @@ ORDEN_PROVINCIAS_PATH = Path(
 )
 ORDEN_PROVINCIAS = json.loads(ORDEN_PROVINCIAS_PATH.read_text(encoding="utf-8"))
 
+# --- Tarifas por parada ---
+# Lo que se paga por cada parada: una en la cabecera provincial y otra en el
+# resto de municipios. Se cambian en Configuración; estos son los valores con
+# los que arranca una instalación nueva.
+PRECIO_PARADA_CABECERA = 5.0
+PRECIO_PARADA_MUNICIPIO = 10.0
+
+# Municipio que es la cabecera de cada provincia. Solo se usa la primera vez,
+# para sembrar la tabla: después manda lo que se guarde en Configuración.
+MUNICIPIOS_CABECERA = {
+    "Pinar del Río": "Pinar del Río",
+    "Artemisa": "Artemisa",
+    "La Habana": "La Habana",
+    "Mayabeque": "San José de las Lajas",
+    "Matanzas": "Matanzas",
+    "Cienfuegos": "Cienfuegos",
+    "Villa Clara": "Santa Clara",
+    "Sancti Spíritus": "Sancti Spíritus",
+    "Ciego de Ávila": "Ciego de Ávila",
+    "Camagüey": "Camagüey",
+    "Las Tunas": "Las Tunas",
+    "Holguín": "Holguín",
+    "Granma": "Bayamo",
+    "Santiago de Cuba": "Santiago de Cuba",
+    "Guantánamo": "Guantánamo",
+    "Isla de la Juventud": "Nueva Gerona",
+}
+
 # ============================================================
 # SEGURIDAD Y AUTENTICACIÓN (JWT)
 # ============================================================

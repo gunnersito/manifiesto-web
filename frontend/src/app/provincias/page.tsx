@@ -504,6 +504,14 @@ function DetalleProvincia({ provincia, manifiestoId, metadata, busquedaInicial =
             <Metric label="HBLs" value={paradas.total_hbls} />
             <Metric label="Paradas" value={paradas.total_paradas} />
             <Metric label="Bultos" value={paradas.paradas.reduce((s, p) => s + p.Bultos, 0)} />
+            <Metric
+              label="Total a pagar (USD)"
+              value={(paradas.total_importe ?? 0).toFixed(2)}
+            />
+            <Metric
+              label="A pagar entregadas (USD)"
+              value={(paradas.importe_entregadas ?? 0).toFixed(2)}
+            />
           </div>
         </div>
 

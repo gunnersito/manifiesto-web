@@ -1,0 +1,110 @@
+"""
+Tarifas por parada.
+
+Cada parada se cobra según esté en la cabecera de la provincia o en otro
+municipio. El precio no se guarda en la parada: se aplica al calcularla, con
+las tarifas que haya en Configuración, así un cambio de precio vale para todos
+los manifiestos a la vez.
+
+El pago al repartidor cuenta solo las paradas en estado `Entregada`.
+"""
+import pandas as pd
+
+from app.core.database import obtener_municipios_cabecera, obtener_precios_parada
+from app.services.paradas_service import normalizar_texto
+
+ETIQUETAS_TIPO = {"cabecera": "Cabecera provincial", "municipio": "Municipio"}
+ESTADO_ENTREGADA = "Entregada"
+
+
+def obtener_tarifas() -> dict:
+    """Tarifas vigentes: los dos precios y la cabecera de cada provincia."""
+    precios = obtener_precios_parada()
+    return {
+        "precio_cabecera": precios["cabecera"],
+        "precio_municipio": precios["municipio"],
+        "cabeceras": obtener_municipios_cabecera(),
+    }
+
+
+def tipo_de_parada(tarifas: dict, provincia: str, municipio: str) -> str:
+    """\"cabecera\" si la parada está en la cabecera provincial; si no, \"municipio\"."""
+    clave_provincia = normalizar_texto(provincia)
+    cabecera = next(
+        (
+            valor
+            for nombre, valor in tarifas["cabeceras"].items()
+            if normalizar_texto(nombre) == clave_provincia
+        ),
+        None,
+    )
+    if cabecera and normalizar_texto(cabecera) == normalizar_texto(municipio):
+        return "cabecera"
+    return "municipio"
+
+
+def precio_de_parada(
+    tarifas: dict, provincia: str, municipio: str
+) -> tuple[str, float]:
+    """Tipo de parada y lo que se paga por ella."""
+    tipo = tipo_de_parada(tarifas, provincia, municipio)
+    clave = "precio_cabecera" if tipo == "cabecera" else "precio_municipio"
+    return tipo, round(float(tarifas[clave]), 2)
+
+
+def aplicar_tarifas(
+    paradas: list[dict], provincia: str, tarifas: dict | None = None
+) -> list[dict]:
+    """Añade a cada parada su `tipo` y su `precio`."""
+    tarifas = tarifas or obtener_tarifas()
+    for parada in paradas:
+        tipo, precio = precio_de_parada(tarifas, provincia, str(parada["municipio"]))
+        parada["tipo"] = tipo
+        parada["precio"] = precio
+    return paradas
+
+
+def importe_de_paradas(paradas: list[dict]) -> dict:
+    """Importe de todas las paradas y de las entregadas (lo que se paga)."""
+    entregadas = [p for p in paradas if p.get("estado") == ESTADO_ENTREGADA]
+    return {
+        "total_importe": round(sum(float(p["precio"]) for p in paradas), 2),
+        "paradas_entregadas": len(entregadas),
+        "importe_entregadas": round(
+            sum(float(p["precio"]) for p in entregadas), 2
+        ),
+    }
+
+
+def resumen_con_tarifas(
+    resumen: pd.DataFrame, provincia: str, tarifas: dict | None = None
+) -> pd.DataFrame:
+    """
+    Hoja de paradas (`resumen_paradas`) con dos columnas nuevas: el tipo de
+    parada y su importe. Cada parada se cobra una vez, así que el importe es
+    su precio.
+    """
+    tarifas = tarifas or obtener_tarifas()
+    resumen = resumen.copy()
+
+    tipos, precios = [], []
+    for municipio in resumen["Municipio"].tolist():
+        tipo, precio = precio_de_parada(tarifas, provincia, str(municipio))
+        tipos.append(ETIQUETAS_TIPO[tipo])
+        precios.append(precio)
+
+    resumen["Tipo de parada"] = tipos
+    resumen["Importe (USD)"] = precios
+    return resumen
+
+
+def totales_de_resumen(resumen: pd.DataFrame) -> dict:
+    """Totales de importe de una hoja que ya pasó por `resumen_con_tarifas`."""
+    importes = resumen["Importe (USD)"].tolist() if len(resumen) else []
+    estados = resumen["Estado"].tolist() if "Estado" in resumen.columns else [""] * len(importes)
+    return importe_de_paradas(
+        [
+            {"precio": precio, "estado": estado}
+            for precio, estado in zip(importes, estados)
+        ]
+    )

@@ -53,6 +53,7 @@ from app.services.geocoding_service import (
     geocodificar_texto,
 )
 from app.services.paradas_service import marcar_paradas
+from app.services.tarifas_service import aplicar_tarifas, importe_de_paradas
 from app.services.rutas_service import (
     aplicar_ubicacion,
     clave_origen,
@@ -196,7 +197,9 @@ def _paradas_de_provincia(manifiesto_id: int, provincia: str) -> list[dict]:
             }
         )
 
-    return paradas
+    # El precio va con la parada, no con el manifiesto: se calcula cada vez con
+    # las tarifas vigentes.
+    return aplicar_tarifas(paradas, provincia)
 
 
 def _aplicar_coordenadas(parada: dict, guardadas: dict, correcciones: dict) -> None:
@@ -356,14 +359,25 @@ def resumen_de_rutas(manifiesto_id: int, provincia: str = Query(...)):
                 "paradas": 0,
                 "bultos": 0,
                 "ubicadas": 0,
+                "importe": 0.0,
+                "paradas_entregadas": 0,
+                "importe_entregadas": 0.0,
                 "repartidor": asignaciones.get(parada["municipio"]),
             },
         )
         datos["paradas"] += 1
         datos["bultos"] += parada["bultos"]
+        datos["importe"] += parada["precio"]
+        if parada["estado"] == "Entregada":
+            datos["paradas_entregadas"] += 1
+            datos["importe_entregadas"] += parada["precio"]
         ubicada = correcciones.get(parada["clave"]) or guardadas.get(parada["clave"], {})
         if ubicada.get("lat") is not None:
             datos["ubicadas"] += 1
+
+    for datos in municipios.values():
+        datos["importe"] = round(datos["importe"], 2)
+        datos["importe_entregadas"] = round(datos["importe_entregadas"], 2)
 
     nombres = listar_repartidores()
     repartidores = []
@@ -375,6 +389,13 @@ def resumen_de_rutas(manifiesto_id: int, provincia: str = Query(...)):
                 "municipios": [m["municipio"] for m in suyos],
                 "paradas": sum(m["paradas"] for m in suyos),
                 "bultos": sum(m["bultos"] for m in suyos),
+                "importe": round(sum(m["importe"] for m in suyos), 2),
+                "paradas_entregadas": sum(
+                    m["paradas_entregadas"] for m in suyos
+                ),
+                "importe_entregadas": round(
+                    sum(m["importe_entregadas"] for m in suyos), 2
+                ),
             }
         )
 
@@ -390,6 +411,7 @@ def resumen_de_rutas(manifiesto_id: int, provincia: str = Query(...)):
         and guardadas.get(p["clave"], {}).get("precision") == "fallida"
     )
     corregidas = len(correcciones)
+    importes = importe_de_paradas(paradas)
 
     return {
         "provincia": provincia,
@@ -397,6 +419,9 @@ def resumen_de_rutas(manifiesto_id: int, provincia: str = Query(...)):
         "repartidores": repartidores,
         "total_paradas": len(paradas),
         "total_bultos": sum(p["bultos"] for p in paradas),
+        "total_importe": importes["total_importe"],
+        "paradas_entregadas": importes["paradas_entregadas"],
+        "importe_entregadas": importes["importe_entregadas"],
         "pendientes_geocodificar": sin_entrada,
         "fallidas": fallidas,
         "corregidas": corregidas,
@@ -461,6 +486,9 @@ def _ruta_calculada(
             "total_paradas": 0,
             "total_bultos": 0,
             "total_peso": 0,
+            "total_importe": 0,
+            "paradas_entregadas": 0,
+            "importe_entregadas": 0,
             "sin_ubicar": 0,
             "aproximadas": 0,
             "origen": None,
@@ -468,6 +496,15 @@ def _ruta_calculada(
         }
 
     paradas = [p for p in paradas if p["municipio"] in municipios]
+
+    # El pago al repartidor cuenta solo las paradas entregadas, incluso cuando
+    # la ruta está ocultando las cerradas para trabajar.
+    entregadas = [p for p in paradas if p["estado"] == "Entregada"]
+    pago = {
+        "paradas_entregadas": len(entregadas),
+        "importe_entregadas": round(sum(p["precio"] for p in entregadas), 2),
+    }
+
     if solo_pendientes:
         paradas = [p for p in paradas if p["estado"] not in ESTADOS_CERRADOS]
 
@@ -502,6 +539,8 @@ def _ruta_calculada(
         "total_paradas": len(ordenadas),
         "total_bultos": sum(p["bultos"] for p in ordenadas),
         "total_peso": round(sum(p["peso"] for p in ordenadas), 1),
+        "total_importe": round(sum(p["precio"] for p in ordenadas), 2),
+        **pago,
         "sin_ubicar": sum(1 for p in ordenadas if p["lat"] is None),
         "aproximadas": sum(1 for p in ordenadas if p["precision"] == "municipio"),
         "mensaje": None,

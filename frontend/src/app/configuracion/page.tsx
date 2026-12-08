@@ -3,7 +3,7 @@
 import { Eye, EyeOff } from "lucide-react";
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { Trash2, UserPlus, Loader2, ShieldAlert, Edit2, Lock, Users } from "lucide-react";
+import { Trash2, UserPlus, Loader2, ShieldAlert, Edit2, Lock, Users, DollarSign, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -16,7 +16,36 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { obtenerUsuarios, crearUsuario, eliminarUsuario, actualizarUsuario, type UsuarioSistema } from "@/lib/api";
+import {
+  obtenerUsuarios,
+  crearUsuario,
+  eliminarUsuario,
+  actualizarUsuario,
+  obtenerTarifas,
+  guardarTarifas,
+  type UsuarioSistema,
+} from "@/lib/api";
+import { ORDEN_PROVINCIAS } from "@/lib/provincias";
+
+// Cabeceras en el orden geográfico de la app (oeste → este), no alfabético.
+function ordenarCabeceras(
+  cabeceras: { provincia: string; municipio: string }[]
+) {
+  const clave = (texto: string) =>
+    texto
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toUpperCase();
+
+  return [...cabeceras].sort((a, b) => {
+    const ia = ORDEN_PROVINCIAS.indexOf(clave(a.provincia));
+    const ib = ORDEN_PROVINCIAS.indexOf(clave(b.provincia));
+    if (ia !== -1 && ib !== -1) return ia - ib;
+    if (ia !== -1) return -1;
+    if (ib !== -1) return 1;
+    return a.provincia.localeCompare(b.provincia);
+  });
+}
 
 export default function ConfiguracionPage() {
   const router = useRouter();
@@ -41,6 +70,14 @@ export default function ConfiguracionPage() {
   const [showPassCreate, setShowPassCreate] = useState(false);
   const [showPassEdit, setShowPassEdit] = useState(false);
 
+  // Tarifas por parada: precio en la cabecera provincial y en otro municipio.
+  const [precioCabecera, setPrecioCabecera] = useState("");
+  const [precioMunicipio, setPrecioMunicipio] = useState("");
+  const [cabeceras, setCabeceras] = useState<
+    { provincia: string; municipio: string }[]
+  >([]);
+  const [guardandoTarifas, setGuardandoTarifas] = useState(false);
+
   useEffect(() => {
     const role = localStorage.getItem("role");
     if (role !== "admin") {
@@ -49,8 +86,27 @@ export default function ConfiguracionPage() {
     } else {
       setEsAdmin(true);
       cargarUsuarios();
+      cargarTarifas();
     }
   }, [router]);
+
+  const cargarTarifas = async () => {
+    try {
+      const datos = await obtenerTarifas();
+      setPrecioCabecera(String(datos.precio_cabecera));
+      setPrecioMunicipio(String(datos.precio_municipio));
+      setCabeceras(
+        ordenarCabeceras(
+          Object.entries(datos.cabeceras).map(([provincia, municipio]) => ({
+            provincia,
+            municipio,
+          }))
+        )
+      );
+    } catch (err: any) {
+      toast.error("No se pudieron cargar las tarifas");
+    }
+  };
 
   const cargarUsuarios = async () => {
     setLoading(true);
@@ -114,6 +170,57 @@ export default function ConfiguracionPage() {
     }
   };
 
+  const handleGuardarTarifas = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    const cabecera = Number(precioCabecera.replace(",", "."));
+    const municipio = Number(precioMunicipio.replace(",", "."));
+    if (
+      !Number.isFinite(cabecera) ||
+      cabecera < 0 ||
+      !Number.isFinite(municipio) ||
+      municipio < 0
+    ) {
+      toast.error("Los precios tienen que ser números iguales o mayores que cero.");
+      return;
+    }
+
+    const sinCabecera = cabeceras.filter((c) => !c.municipio.trim());
+    if (sinCabecera.length > 0) {
+      toast.error(
+        `Falta la cabecera de ${sinCabecera.map((c) => c.provincia).join(", ")}.`
+      );
+      return;
+    }
+
+    setGuardandoTarifas(true);
+    try {
+      const datos = await guardarTarifas({
+        precio_cabecera: cabecera,
+        precio_municipio: municipio,
+        cabeceras: cabeceras.map((c) => ({
+          provincia: c.provincia,
+          municipio: c.municipio.trim(),
+        })),
+      });
+      setPrecioCabecera(String(datos.precio_cabecera));
+      setPrecioMunicipio(String(datos.precio_municipio));
+      setCabeceras(
+        ordenarCabeceras(
+          Object.entries(datos.cabeceras).map(([provincia, municipio]) => ({
+            provincia,
+            municipio,
+          }))
+        )
+      );
+      toast.success("Tarifas actualizadas.");
+    } catch (err: any) {
+      toast.error(err.response?.data?.detail || "No se pudieron guardar las tarifas");
+    } finally {
+      setGuardandoTarifas(false);
+    }
+  };
+
   const handleEliminar = async () => {
     if (!usuarioAEliminar) return;
 
@@ -145,8 +252,102 @@ export default function ConfiguracionPage() {
     <div className="w-full space-y-8 py-8 px-4">
       <div>
         <h1 className="text-3xl font-bold text-slate-900">Configuración</h1>
-        <p className="text-slate-500 mt-1">Gestiona los accesos y usuarios del sistema</p>
+        <p className="text-slate-500 mt-1">Gestiona las tarifas y los accesos del sistema</p>
       </div>
+
+      <form
+        onSubmit={handleGuardarTarifas}
+        className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6"
+      >
+        <h2 className="text-xl font-semibold mb-1 flex items-center gap-2">
+          <DollarSign className="w-5 h-5 text-primary" />
+          Tarifas por parada
+        </h2>
+        <p className="text-sm text-slate-500 mb-4">
+          Lo que se paga por cada parada. Al repartidor solo se le cuentan las
+          paradas entregadas.
+        </p>
+
+        <div className="flex flex-col md:flex-row gap-4">
+          <div className="flex-1 min-w-[180px]">
+            <Label className="text-sm font-medium text-slate-700 mb-2 block">
+              Parada en cabecera provincial (USD)
+            </Label>
+            <Input
+              required
+              type="number"
+              min={0}
+              step="0.01"
+              value={precioCabecera}
+              onChange={(e) => setPrecioCabecera(e.target.value)}
+              className="!h-[42px] bg-white"
+            />
+          </div>
+          <div className="flex-1 min-w-[180px]">
+            <Label className="text-sm font-medium text-slate-700 mb-2 block">
+              Parada en otro municipio (USD)
+            </Label>
+            <Input
+              required
+              type="number"
+              min={0}
+              step="0.01"
+              value={precioMunicipio}
+              onChange={(e) => setPrecioMunicipio(e.target.value)}
+              className="!h-[42px] bg-white"
+            />
+          </div>
+        </div>
+
+        <div className="mt-6">
+          <h3 className="text-sm font-semibold text-slate-700">
+            Cabecera de cada provincia
+          </h3>
+          <p className="text-xs text-slate-500 mt-1 mb-3">
+            Las paradas en ese municipio se cobran con el precio de cabecera
+            provincial.
+          </p>
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+            {cabeceras.map((cabecera, indice) => (
+              <div key={cabecera.provincia} className="flex flex-col gap-1">
+                <Label className="text-xs font-medium text-slate-600">
+                  {cabecera.provincia}
+                </Label>
+                <Input
+                  required
+                  value={cabecera.municipio}
+                  onChange={(e) =>
+                    setCabeceras((actuales) =>
+                      actuales.map((actual, posicion) =>
+                        posicion === indice
+                          ? { ...actual, municipio: e.target.value }
+                          : actual
+                      )
+                    )
+                  }
+                  className="!h-[38px] bg-white"
+                />
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="mt-5 flex justify-end">
+          <Button
+            type="submit"
+            disabled={guardandoTarifas}
+            className="bg-primary hover:bg-primary/90 !h-[42px] px-6 font-medium"
+          >
+            {guardandoTarifas ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <>
+                <Save className="w-4 h-4 mr-2" /> Guardar tarifas
+              </>
+            )}
+          </Button>
+        </div>
+      </form>
 
       <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
         <h2 className="text-xl font-semibold mb-4 flex items-center gap-2">

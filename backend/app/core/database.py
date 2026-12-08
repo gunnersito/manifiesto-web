@@ -11,7 +11,14 @@ import psycopg2
 from psycopg2.extras import execute_batch
 from datetime import datetime
 
-from app.core.config import COLUMNAS_EXTRA, COL_HBL
+from app.core.config import (
+    COLUMNAS_EXTRA,
+    COL_HBL,
+    MUNICIPIOS_CABECERA,
+    ORDEN_PROVINCIAS,
+    PRECIO_PARADA_CABECERA,
+    PRECIO_PARADA_MUNICIPIO,
+)
 
 
 # ============================================================
@@ -281,6 +288,40 @@ def init_db():
             UNIQUE (manifiesto_id, provincia, repartidor)
         )
     """)
+
+    # Tarifas por parada: lo que se paga por una parada en la cabecera
+    # provincial y por una en el resto de municipios. Una fila por tipo.
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS tarifas_parada (
+            tipo TEXT PRIMARY KEY,
+            precio DOUBLE PRECISION NOT NULL
+        )
+    """)
+    cursor.executemany(
+        "INSERT INTO tarifas_parada (tipo, precio) VALUES (%s, %s) "
+        "ON CONFLICT (tipo) DO NOTHING",
+        [
+            ("cabecera", PRECIO_PARADA_CABECERA),
+            ("municipio", PRECIO_PARADA_MUNICIPIO),
+        ],
+    )
+
+    # Qué municipio es la cabecera de cada provincia. Se siembra una vez con los
+    # nombres habituales y se puede cambiar en Configuración.
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS municipios_cabecera (
+            provincia TEXT PRIMARY KEY,
+            municipio TEXT NOT NULL
+        )
+    """)
+    cursor.executemany(
+        "INSERT INTO municipios_cabecera (provincia, municipio) VALUES (%s, %s) "
+        "ON CONFLICT (provincia) DO NOTHING",
+        [
+            (provincia, MUNICIPIOS_CABECERA.get(provincia, provincia))
+            for provincia in ORDEN_PROVINCIAS
+        ],
+    )
 
     conn.commit()
     cursor.close()
@@ -1135,6 +1176,85 @@ def guardar_salida(
                     """,
                     (manifiesto_id, provincia, repartidor, punto_id),
                 )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+# ============================================================
+# TARIFAS POR PARADA
+# ============================================================
+def obtener_precios_parada() -> dict:
+    """Precio de una parada en la cabecera provincial y en otro municipio."""
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute("SELECT tipo, precio FROM tarifas_parada")
+            precios = dict(cursor.fetchall())
+    finally:
+        conn.close()
+
+    return {
+        "cabecera": float(precios.get("cabecera", PRECIO_PARADA_CABECERA)),
+        "municipio": float(precios.get("municipio", PRECIO_PARADA_MUNICIPIO)),
+    }
+
+
+def guardar_precios_parada(precio_cabecera: float, precio_municipio: float) -> None:
+    """Guarda los dos precios por parada."""
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            cursor.executemany(
+                """
+                INSERT INTO tarifas_parada (tipo, precio) VALUES (%s, %s)
+                ON CONFLICT (tipo) DO UPDATE SET precio = EXCLUDED.precio
+                """,
+                [
+                    ("cabecera", precio_cabecera),
+                    ("municipio", precio_municipio),
+                ],
+            )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def obtener_municipios_cabecera() -> dict:
+    """{provincia: municipio} con la cabecera de cada provincia."""
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                "SELECT provincia, municipio FROM municipios_cabecera "
+                "ORDER BY provincia"
+            )
+            return dict(cursor.fetchall())
+    finally:
+        conn.close()
+
+
+def guardar_municipios_cabecera(cabeceras: dict) -> None:
+    """Actualiza la cabecera de las provincias indicadas."""
+    filas = [
+        (provincia, municipio)
+        for provincia, municipio in cabeceras.items()
+        if provincia.strip() and municipio.strip()
+    ]
+    if not filas:
+        return
+
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            cursor.executemany(
+                """
+                INSERT INTO municipios_cabecera (provincia, municipio)
+                VALUES (%s, %s)
+                ON CONFLICT (provincia) DO UPDATE SET municipio = EXCLUDED.municipio
+                """,
+                filas,
+            )
         conn.commit()
     finally:
         conn.close()

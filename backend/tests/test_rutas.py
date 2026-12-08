@@ -117,6 +117,8 @@ def test_el_excel_de_la_ruta_respeta_el_orden_de_la_pantalla():
                 "bultos": 2,
                 "peso": 5.0,
                 "estado": "Pendiente",
+                "tipo": "municipio",
+                "precio": 10.0,
                 "tramo_km": 18.4,
                 "precision": "direccion",
             },
@@ -130,6 +132,8 @@ def test_el_excel_de_la_ruta_respeta_el_orden_de_la_pantalla():
                 "bultos": 1,
                 "peso": 2.5,
                 "estado": "Mixto",
+                "tipo": "cabecera",
+                "precio": 5.0,
                 "tramo_km": None,
                 "precision": None,
             },
@@ -138,6 +142,9 @@ def test_el_excel_de_la_ruta_respeta_el_orden_de_la_pantalla():
         "total_paradas": 2,
         "total_bultos": 3,
         "total_peso": 7.5,
+        "total_importe": 15.0,
+        "paradas_entregadas": 0,
+        "importe_entregadas": 0.0,
         "aproximadas": 0,
         "sin_ubicar": 1,
     }
@@ -147,7 +154,8 @@ def test_el_excel_de_la_ruta_respeta_el_orden_de_la_pantalla():
 
     assert list(tabla.columns) == [
         "Parada", "Municipio", "Dirección", "Destinatario", "Teléfono", "HBLs",
-        "Bultos", "Peso (Kg)", "Estado", "Km acumulados", "Ubicación",
+        "Bultos", "Peso (Kg)", "Estado", "Tipo de parada", "Importe (USD)",
+        "Km acumulados", "Ubicación",
     ]
     assert list(tabla["Parada"].head(2)) == [1, 2]
     assert list(tabla["Dirección"].head(2)) == ["Calle 30 #1503", "Calle Martí 120"]
@@ -156,6 +164,11 @@ def test_el_excel_de_la_ruta_respeta_el_orden_de_la_pantalla():
     # Una parada sin ubicar no lleva kilómetros: la celda queda vacía.
     assert pd.isna(kms[1])
     assert list(tabla["Ubicación"].head(2)) == ["Exacta", "Sin ubicar"]
+    # Cada parada lleva su tipo y lo que se paga por ella.
+    assert list(tabla["Tipo de parada"].head(2)) == [
+        "Municipio", "Cabecera provincial",
+    ]
+    assert list(tabla["Importe (USD)"].head(2)) == [10.0, 5.0]
 
 
 def test_la_base_del_repartidor_manda_sobre_la_cabecera():

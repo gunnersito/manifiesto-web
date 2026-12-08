@@ -64,6 +64,14 @@ function ordenarProvincias(lista: string[]) {
   });
 }
 
+// Importes con dos decimales como mucho: 10 se ve «10» y 7.5 «7.5».
+function usd(valor: number | null | undefined) {
+  return (valor ?? 0)
+    .toFixed(2)
+    .replace(/\.00$/, "")
+    .replace(/(\.\d)0$/, "$1");
+}
+
 // Búsqueda dentro de la ruta: sin mayúsculas ni tildes, para que «rio»
 // encuentre «Río» y «jose» a «José».
 function normalizarTexto(texto: string) {
@@ -845,7 +853,11 @@ export default function RutasPage() {
                               </div>
                               <div className="text-xs text-slate-500">
                                 {datos?.municipios.length ?? 0} municipio(s) ·{" "}
-                                {datos?.paradas ?? 0} parada(s)
+                                {datos?.paradas ?? 0} parada(s) ·{" "}
+                                <span className="font-medium text-emerald-700">
+                                  {usd(datos?.importe_entregadas)} USD a pagar
+                                </span>{" "}
+                                ({datos?.paradas_entregadas ?? 0} entregada(s))
                               </div>
                             </button>
                             {isAdmin && (
@@ -874,7 +886,12 @@ export default function RutasPage() {
                   </h2>
                   <div className="flex flex-wrap items-center gap-3">
                     <span className="text-xs text-slate-500">
-                      {resumen.total_paradas} paradas · {resumen.total_bultos} bultos
+                      {resumen.total_paradas} paradas · {resumen.total_bultos} bultos ·{" "}
+                      {usd(resumen.total_importe)} USD ({" "}
+                      <span className="font-medium text-emerald-700">
+                        {usd(resumen.importe_entregadas)} USD a pagar
+                      </span>{" "}
+                      con {resumen.paradas_entregadas} entregada(s))
                     </span>
                     {isAdmin && repartidores.length > 0 && (
                       <label className="flex items-center gap-2 text-xs text-slate-600">
@@ -1102,6 +1119,12 @@ export default function RutasPage() {
                     <span className="rounded-full bg-primary/10 px-3 py-1 font-semibold text-primary">
                       ≈ {ruta.distancia_km} km
                     </span>
+                    <span className="rounded-full bg-emerald-100 px-3 py-1 font-semibold text-emerald-800">
+                      {usd(ruta.total_importe)} USD
+                    </span>
+                    <span className="rounded-full bg-emerald-100 px-3 py-1 font-medium text-emerald-800">
+                      A pagar (entregadas): {usd(ruta.importe_entregadas)} USD
+                    </span>
                     {ruta.aproximadas > 0 && (
                       <span className="rounded-full bg-amber-100 px-3 py-1 font-medium text-amber-800">
                         {ruta.aproximadas} aproximada(s)
@@ -1244,6 +1267,10 @@ export default function RutasPage() {
                                 Sin coordenadas
                               </span>
                             )}
+                            <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-medium text-emerald-800">
+                              {parada.tipo === "cabecera" ? "Cabecera" : "Municipio"}{" "}
+                              · {usd(parada.precio)} USD
+                            </span>
                           </div>
                         </div>
                         {isAdmin && (

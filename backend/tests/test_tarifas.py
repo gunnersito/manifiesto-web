@@ -1,0 +1,85 @@
+"""
+Pruebas de la regla de cobro por parada.
+
+Las tarifas se pasan ya cargadas, así que no necesitan PostgreSQL: lo que se
+comprueba es que una parada de cabecera provincial cuesta 5 USD, una de
+municipio 10 USD y que el pago al repartidor solo cuenta las entregadas.
+"""
+import os
+
+# config.py exige SECRET_KEY al importarse, igual que el resto de pruebas.
+os.environ.setdefault("SECRET_KEY", "clave-solo-para-pruebas")
+os.environ.setdefault(
+    "DATABASE_URL", "postgresql://postgres:postgres@localhost:5432/manifiesto_test"
+)
+os.environ.setdefault("SUPABASE_URL", "https://proyecto-de-pruebas.supabase.co")
+os.environ.setdefault("SUPABASE_KEY", "clave-solo-para-pruebas")
+
+from app.services.tarifas_service import (  # noqa: E402
+    aplicar_tarifas,
+    importe_de_paradas,
+    precio_de_parada,
+)
+
+TARIFAS = {
+    "precio_cabecera": 5.0,
+    "precio_municipio": 10.0,
+    "cabeceras": {"Ciego de Ávila": "Ciego de Ávila", "Granma": "Bayamo"},
+}
+
+
+def test_una_parada_de_cabecera_cuesta_5_y_una_de_municipio_10():
+    assert precio_de_parada(TARIFAS, "Ciego de Ávila", "Ciego de Ávila") == (
+        "cabecera",
+        5.0,
+    )
+    assert precio_de_parada(TARIFAS, "Ciego de Ávila", "Morón") == (
+        "municipio",
+        10.0,
+    )
+
+    # Los manifiestos pueden traer la provincia en mayúsculas y sin tildes.
+    assert precio_de_parada(TARIFAS, "CIEGO DE AVILA", "MORON") == (
+        "municipio",
+        10.0,
+    )
+    assert precio_de_parada(TARIFAS, "GRANMA", "BAYAMO") == ("cabecera", 5.0)
+
+
+def test_el_total_suma_todas_las_paradas_y_el_pago_solo_las_entregadas():
+    # Una parada de Ciego de Ávila (5) y dos de Morón (10 cada una).
+    paradas = [
+        {"municipio": "Ciego de Ávila", "estado": "Entregada"},
+        {"municipio": "Morón", "estado": "Pendiente"},
+        {"municipio": "Morón", "estado": "Entregada"},
+    ]
+
+    aplicar_tarifas(paradas, "Ciego de Ávila", TARIFAS)
+
+    assert [parada["tipo"] for parada in paradas] == [
+        "cabecera",
+        "municipio",
+        "municipio",
+    ]
+    assert [parada["precio"] for parada in paradas] == [5.0, 10.0, 10.0]
+    assert importe_de_paradas(paradas) == {
+        "total_importe": 25.0,
+        "paradas_entregadas": 2,
+        "importe_entregadas": 15.0,
+    }
+
+
+def test_solo_se_paga_lo_entregado_no_lo_pendiente_ni_lo_devuelto():
+    paradas = [
+        {"municipio": "Morón", "estado": "Mixto"},
+        {"municipio": "Morón", "estado": "Devuelto Almacén"},
+        {"municipio": "Morón", "estado": "Despachada"},
+        {"municipio": "Ciego de Ávila", "estado": "Entregada"},
+    ]
+
+    aplicar_tarifas(paradas, "Ciego de Ávila", TARIFAS)
+
+    importes = importe_de_paradas(paradas)
+    assert importes["total_importe"] == 35.0
+    assert importes["paradas_entregadas"] == 1
+    assert importes["importe_entregadas"] == 5.0

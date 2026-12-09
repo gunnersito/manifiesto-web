@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useId } from "react";
+import { useEffect, useId, useRef } from "react";
 
 interface ModalProps {
     isOpen: boolean;
@@ -16,15 +16,93 @@ interface ModalProps {
 // showModal(), las listas de los desplegables se montaban detrás del modal o
 // daban un salto al abrirse. Aquí el desplegable va sobre el fondo oscuro y se
 // coloca a la primera.
+//
+// Lo que daba <dialog> y se conserva aquí: el foco entra en el panel al abrir,
+// Tab da vueltas dentro y el foco vuelve al botón que abrió el diálogo.
+const ENFOCABLES = [
+    "a[href]",
+    "button:not([disabled])",
+    "input:not([disabled])",
+    "select:not([disabled])",
+    "textarea:not([disabled])",
+    '[tabindex]:not([tabindex="-1"])',
+].join(",");
+
 export function Modal({ isOpen, onClose, title, description, icon, children }: ModalProps) {
     const tituloId = useId();
+    const panelRef = useRef<HTMLDivElement>(null);
+    const focoAnterior = useRef<HTMLElement | null>(null);
 
-    // Escape cierra el diálogo y el fondo no se desplaza mientras está abierto.
+    // Guarda quién abrió el diálogo, enfoca el panel y devuelve el foco al cerrar.
     useEffect(() => {
         if (!isOpen) return;
 
+        const disparador =
+            document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        focoAnterior.current = disparador === document.body ? null : disparador;
+        panelRef.current?.focus();
+
+        return () => {
+            const anterior = focoAnterior.current;
+            focoAnterior.current = null;
+            if (anterior && document.contains(anterior)) anterior.focus();
+        };
+    }, [isOpen]);
+
+    // Escape cierra el diálogo, Tab no sale del panel y el fondo no se desplaza.
+    useEffect(() => {
+        if (!isOpen) return;
+
+        const delPanel = () => {
+            const panel = panelRef.current;
+            if (!panel) return [] as HTMLElement[];
+            return Array.from(panel.querySelectorAll<HTMLElement>(ENFOCABLES)).filter(
+                (el) => el.offsetParent !== null
+            );
+        };
+
+        // La lista de un desplegable se monta en <body> y sigue en el DOM al
+        // cerrarse; solo cuenta la que está abierta.
+        const hayListaAbierta = () =>
+            Array.from(
+                document.querySelectorAll<HTMLElement>('[data-slot="select-content"]')
+            ).some((el) => el.hasAttribute("data-open") && el.offsetParent !== null);
+
         const alPulsar = (e: KeyboardEvent) => {
-            if (e.key === "Escape") onClose();
+            if (e.key === "Escape") {
+                onClose();
+                return;
+            }
+            if (e.key !== "Tab") return;
+
+            // Con una lista abierta, Base UI se encarga de Tab: cerrar la lista
+            // y volver al disparador del panel.
+            if (hayListaAbierta()) return;
+
+            const panel = panelRef.current;
+            const lista = delPanel();
+            if (!panel) return;
+            if (lista.length === 0) {
+                e.preventDefault();
+                panel.focus();
+                return;
+            }
+
+            const primero = lista[0];
+            const ultimo = lista[lista.length - 1];
+            const activo = document.activeElement as HTMLElement | null;
+            const dentro =
+                !!activo && activo !== panel && panel.contains(activo);
+
+            if (e.shiftKey) {
+                if (!dentro || activo === primero) {
+                    e.preventDefault();
+                    ultimo.focus();
+                }
+            } else if (!dentro || activo === ultimo) {
+                e.preventDefault();
+                primero.focus();
+            }
         };
         document.addEventListener("keydown", alPulsar);
 
@@ -49,10 +127,12 @@ export function Modal({ isOpen, onClose, title, description, icon, children }: M
             />
 
             <div
+                ref={panelRef}
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby={tituloId}
-                className="relative flex max-h-[90dvh] w-full max-w-md flex-col overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-slate-900/5"
+                tabIndex={-1}
+                className="relative flex max-h-[90dvh] w-full max-w-md flex-col overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-slate-900/5 outline-none"
             >
                 <div className="flex items-start gap-3 border-b border-slate-200 px-6 py-4">
                     {icon && (

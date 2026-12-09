@@ -55,6 +55,10 @@ import {
   type RutaRepartidor,
 } from "@/lib/api";
 
+// Guarda la última provincia y el último repartidor abiertos en Rutas.
+const CLAVE_PROVINCIA = "rutas-provincia";
+const CLAVE_REPARTIDOR = "rutas-repartidor";
+
 // Provincias en el mismo orden geográfico que el resto de la app.
 function ordenarProvincias(lista: string[]) {
   return [...lista].sort((a, b) => {
@@ -170,6 +174,12 @@ export default function RutasPage() {
   const [nuevoRepartidor, setNuevoRepartidor] = useState("");
   const [asignandoTodos, setAsignandoTodos] = useState(false);
   const [repartidorSel, setRepartidorSel] = useState("");
+
+  // Elige el repartidor y lo recuerda para la próxima visita a Rutas.
+  const elegirRepartidor = (nombre: string) => {
+    setRepartidorSel(nombre);
+    if (nombre) window.localStorage.setItem(CLAVE_REPARTIDOR, nombre);
+  };
   // Cuentas ya vinculadas a cada repartidor: {repartidor: username}.
   const [accesos, setAccesos] = useState<Record<string, string>>({});
   const [acceso, setAcceso] = useState<{
@@ -232,8 +242,21 @@ export default function RutasPage() {
     [metadata]
   );
 
+  // La provincia elegida se guarda: al salir de Rutas y volver, sigue puesta la
+  // última. Si esa provincia ya no está en el manifiesto, se usa la primera.
   useEffect(() => {
-    if (!provincia && provincias.length > 0) setProvincia(provincias[0]);
+    if (provincias.length === 0) return;
+    if (provincia && provincias.includes(provincia)) return;
+
+    const guardada = window.localStorage.getItem(CLAVE_PROVINCIA);
+    if (guardada && !provincias.includes(guardada)) {
+      // La provincia guardada ya no está en el manifiesto: se olvida.
+      window.localStorage.removeItem(CLAVE_PROVINCIA);
+    } else if (guardada) {
+      setProvincia(guardada);
+      return;
+    }
+    setProvincia(provincias[0]);
   }, [provincias, provincia]);
 
   const cargarResumen = useCallback(async () => {
@@ -249,9 +272,22 @@ export default function RutasPage() {
       setResumen(datos);
       setRepartidores(nombres);
       setPuntos(bases);
+      // Si el repartidor guardado ya no existe (se borró o cambió el
+      // manifiesto), se olvida: no se deja un nombre viejo en el navegador.
+      const guardado = window.localStorage.getItem(CLAVE_REPARTIDOR) ?? "";
+      if (guardado && !nombres.includes(guardado)) {
+        window.localStorage.removeItem(CLAVE_REPARTIDOR);
+      }
       setRepartidorSel((actual) => {
-        if (actual && datos.repartidores.some((r) => r.nombre === actual && r.municipios.length > 0)) {
-          return actual;
+        // Primero el que ya estaba, luego el último guardado y si no, el primero
+        // con municipios en esta provincia.
+        for (const candidato of [actual, guardado]) {
+          if (
+            candidato &&
+            datos.repartidores.some((r) => r.nombre === candidato && r.municipios.length > 0)
+          ) {
+            return candidato;
+          }
         }
         return datos.repartidores.find((r) => r.municipios.length > 0)?.nombre ?? "";
       });
@@ -368,7 +404,10 @@ export default function RutasPage() {
   const eliminarRepartidorConfirmado = async (nombre: string) => {
     try {
       setRepartidores(await eliminarRepartidor(nombre));
-      if (repartidorSel === nombre) setRepartidorSel("");
+      if (repartidorSel === nombre) {
+        setRepartidorSel("");
+        window.localStorage.removeItem(CLAVE_REPARTIDOR);
+      }
       toast.success(`${nombre} eliminado`);
       await cargarResumen();
       setVersionRuta((v) => v + 1);
@@ -823,6 +862,7 @@ export default function RutasPage() {
               value={provincia}
               onChange={(evento) => {
                 setProvincia(evento.target.value);
+                window.localStorage.setItem(CLAVE_PROVINCIA, evento.target.value);
                 setRepartidorSel("");
               }}
               className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-primary focus:outline-none"
@@ -906,7 +946,7 @@ export default function RutasPage() {
                           >
                             <button
                               type="button"
-                              onClick={() => setRepartidorSel(nombre)}
+                              onClick={() => elegirRepartidor(nombre)}
                               className="min-w-0 flex-1 text-left"
                             >
                               <div className="truncate text-sm font-medium text-slate-900">

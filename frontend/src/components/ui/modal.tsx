@@ -1,5 +1,15 @@
 "use client";
-import { useEffect, useRef } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+
+// Un <dialog> abierto con showModal() se pinta en la capa superior del
+// navegador. Cualquier desplegable montado en <body> queda detrás y no se ve.
+// Los Select que están dentro de un Modal leen este contenedor y montan su
+// lista dentro del diálogo, para que se vea y se pueda pulsar.
+const ModalContainerContext = createContext<HTMLElement | null>(null);
+
+export function useModalContainer() {
+    return useContext(ModalContainerContext);
+}
 
 interface ModalProps {
     isOpen: boolean;
@@ -10,6 +20,13 @@ interface ModalProps {
 
 export function Modal({ isOpen, onClose, title, children }: ModalProps) {
     const dialogRef = useRef<HTMLDialogElement>(null);
+    const [container, setContainer] = useState<HTMLDialogElement | null>(null);
+
+    // Ref estable: guarda el diálogo y lo publica como contenedor del portal.
+    const guardarDialogo = useCallback((el: HTMLDialogElement | null) => {
+        dialogRef.current = el;
+        setContainer(el);
+    }, []);
 
     useEffect(() => {
         const dialog = dialogRef.current;
@@ -32,7 +49,7 @@ export function Modal({ isOpen, onClose, title, children }: ModalProps) {
 
     return (
         <dialog
-            ref={dialogRef}
+            ref={guardarDialogo}
             onClose={onClose}
             onClick={handleBackdropClick}
             className="p-0 rounded-2xl shadow-xl backdrop:bg-black/50 backdrop:backdrop-blur-sm bg-transparent m-auto"
@@ -49,7 +66,11 @@ export function Modal({ isOpen, onClose, title, children }: ModalProps) {
                         <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
                     </button>
                 </div>
-                <div className="p-6">{children}</div>
+                <div className="p-6">
+                    <ModalContainerContext.Provider value={container}>
+                        {children}
+                    </ModalContainerContext.Provider>
+                </div>
             </div>
         </dialog>
     );

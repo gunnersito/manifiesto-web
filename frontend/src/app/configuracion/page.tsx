@@ -48,6 +48,13 @@ function ordenarCabeceras(
   });
 }
 
+type Pestana = "tarifas" | "usuarios";
+
+const PESTANAS: { clave: Pestana; etiqueta: string; Icono: typeof DollarSign }[] = [
+  { clave: "tarifas", etiqueta: "Tarifas", Icono: DollarSign },
+  { clave: "usuarios", etiqueta: "Usuarios", Icono: Users },
+];
+
 export default function ConfiguracionPage() {
   const router = useRouter();
   const [usuarios, setUsuarios] = useState<UsuarioSistema[]>([]);
@@ -55,11 +62,13 @@ export default function ConfiguracionPage() {
   const [error, setError] = useState<string | null>(null);
   const [esAdmin, setEsAdmin] = useState<boolean | null>(null);
   const [usuarioAEliminar, setUsuarioAEliminar] = useState<string | null>(null);
+  const [pestana, setPestana] = useState<Pestana>("tarifas");
 
   // Etiquetas de reparto dadas de alta en Rutas, para vincular la cuenta.
   const [repartidores, setRepartidores] = useState<string[]>([]);
 
-  // Formulario de creación
+  // Diálogo de alta de usuario
+  const [creandoUsuario, setCreandoUsuario] = useState(false);
   const [nuevoUser, setNuevoUser] = useState({
     username: "",
     password: "",
@@ -139,7 +148,14 @@ export default function ConfiguracionPage() {
     }
   };
 
-    const handleCrearUsuario = async (e: React.FormEvent) => {
+  const abrirAlta = () => {
+    setNuevoUser({ username: "", password: "", role: "guest", repartidor: "" });
+    setConfirmPasswordCreate("");
+    setShowPassCreate(false);
+    setCreandoUsuario(true);
+  };
+
+  const handleCrearUsuario = async (e: React.FormEvent) => {
     e.preventDefault();
 
     if (nuevoUser.password !== confirmPasswordCreate) {
@@ -163,8 +179,10 @@ export default function ConfiguracionPage() {
       });
       toast.success(`Usuario ${nuevoUser.username} creado.`);
       setNuevoUser({ username: "", password: "", role: "guest", repartidor: "" });
-      setConfirmPasswordCreate(""); // Limpiar
+      setConfirmPasswordCreate("");
+      setCreandoUsuario(false);
       cargarUsuarios();
+      cargarRepartidores();
     } catch (err: any) {
       toast.error(err.response?.data?.detail || "Error al crear usuario");
     } finally {
@@ -172,7 +190,7 @@ export default function ConfiguracionPage() {
     }
   };
 
-    const handleActualizarUsuario = async (e: React.FormEvent) => {
+  const handleActualizarUsuario = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!usuarioEditando) return;
 
@@ -199,6 +217,7 @@ export default function ConfiguracionPage() {
       setEditPassword("");
       setEditPasswordConfirm(""); // Limpiar también el confirm
       cargarUsuarios();
+      cargarRepartidores();
     } catch (err: any) {
       toast.error(err.response?.data?.detail || "Error al actualizar usuario");
     } finally {
@@ -263,6 +282,7 @@ export default function ConfiguracionPage() {
     try {
       await eliminarUsuario(usuarioAEliminar);
       cargarUsuarios();
+      cargarRepartidores();
     } catch (err: any) {
       toast.error(err.response?.data?.detail || "Error al eliminar");
     } finally {
@@ -285,135 +305,274 @@ export default function ConfiguracionPage() {
   }
 
   return (
-    <div className="w-full space-y-8 py-8 px-4">
+    <div className="w-full space-y-6 py-8 px-4">
       <div>
         <h1 className="text-3xl font-bold text-slate-900">Configuración</h1>
         <p className="text-slate-500 mt-1">Gestiona las tarifas y los accesos del sistema</p>
       </div>
 
-      <form
-        onSubmit={handleGuardarTarifas}
-        className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6"
+      {/* Pestañas */}
+      <div
+        role="tablist"
+        aria-label="Secciones de configuración"
+        className="flex gap-1 border-b border-slate-200"
       >
-        <h2 className="text-xl font-semibold mb-1 flex items-center gap-2">
-          <DollarSign className="w-5 h-5 text-primary" />
-          Tarifas por parada
-        </h2>
-        <p className="text-sm text-slate-500 mb-4">
-          Lo que se paga por cada parada. Al repartidor solo se le cuentan las
-          paradas entregadas.
-        </p>
+        {PESTANAS.map(({ clave, etiqueta, Icono }) => {
+          const activa = pestana === clave;
+          return (
+            <button
+              key={clave}
+              role="tab"
+              type="button"
+              aria-selected={activa}
+              onClick={() => setPestana(clave)}
+              className={`-mb-px flex items-center gap-2 border-b-2 px-4 py-3 text-sm font-medium transition-colors ${
+                activa
+                  ? "border-primary text-primary"
+                  : "border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-700"
+              }`}
+            >
+              <Icono className="w-4 h-4" />
+              {etiqueta}
+            </button>
+          );
+        })}
+      </div>
 
-        <div className="flex flex-col md:flex-row gap-4">
-          <div className="flex-1 min-w-[180px]">
-            <Label className="text-sm font-medium text-slate-700 mb-2 block">
-              Parada en cabecera provincial (USD)
-            </Label>
-            <Input
-              required
-              type="number"
-              min={0}
-              step="0.01"
-              value={precioCabecera}
-              onChange={(e) => setPrecioCabecera(e.target.value)}
-              className="!h-[42px] bg-white"
-            />
-          </div>
-          <div className="flex-1 min-w-[180px]">
-            <Label className="text-sm font-medium text-slate-700 mb-2 block">
-              Parada en otro municipio (USD)
-            </Label>
-            <Input
-              required
-              type="number"
-              min={0}
-              step="0.01"
-              value={precioMunicipio}
-              onChange={(e) => setPrecioMunicipio(e.target.value)}
-              className="!h-[42px] bg-white"
-            />
-          </div>
-        </div>
+      {pestana === "tarifas" && (
+        <form
+          onSubmit={handleGuardarTarifas}
+          className="flex max-h-[calc(100dvh-17rem)] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
+        >
+          <div className="flex-1 space-y-6 overflow-y-auto p-6">
+            <div>
+              <h2 className="flex items-center gap-2 text-xl font-semibold text-slate-900">
+                <DollarSign className="w-5 h-5 text-primary" />
+                Tarifas por parada
+              </h2>
+              <p className="mt-1 text-sm text-slate-500">
+                Lo que se paga por cada parada. Al repartidor solo se le cuentan
+                las paradas entregadas.
+              </p>
+            </div>
 
-        <div className="mt-6">
-          <h3 className="text-sm font-semibold text-slate-700">
-            Cabecera de cada provincia
-          </h3>
-          <p className="text-xs text-slate-500 mt-1 mb-3">
-            Las paradas en ese municipio se cobran con el precio de cabecera
-            provincial.
-          </p>
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
-            {cabeceras.map((cabecera, indice) => (
-              <div key={cabecera.provincia} className="flex flex-col gap-1">
-                <Label className="text-xs font-medium text-slate-600">
-                  {cabecera.provincia}
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <Label className="mb-2 block text-sm font-medium text-slate-700">
+                  Parada en cabecera provincial (USD)
                 </Label>
                 <Input
                   required
-                  value={cabecera.municipio}
-                  onChange={(e) =>
-                    setCabeceras((actuales) =>
-                      actuales.map((actual, posicion) =>
-                        posicion === indice
-                          ? { ...actual, municipio: e.target.value }
-                          : actual
-                      )
-                    )
-                  }
-                  className="!h-[38px] bg-white"
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  value={precioCabecera}
+                  onChange={(e) => setPrecioCabecera(e.target.value)}
+                  className="!h-[42px] bg-white"
                 />
               </div>
-            ))}
+              <div>
+                <Label className="mb-2 block text-sm font-medium text-slate-700">
+                  Parada en otro municipio (USD)
+                </Label>
+                <Input
+                  required
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  value={precioMunicipio}
+                  onChange={(e) => setPrecioMunicipio(e.target.value)}
+                  className="!h-[42px] bg-white"
+                />
+              </div>
+            </div>
+
+            <div>
+              <h3 className="text-sm font-semibold text-slate-700">
+                Cabecera de cada provincia
+              </h3>
+              <p className="mb-3 mt-1 text-xs text-slate-500">
+                Las paradas en ese municipio se cobran con el precio de cabecera
+                provincial.
+              </p>
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+                {cabeceras.map((cabecera, indice) => (
+                  <div key={cabecera.provincia} className="flex flex-col gap-1">
+                    <Label className="text-xs font-medium text-slate-600">
+                      {cabecera.provincia}
+                    </Label>
+                    <Input
+                      required
+                      value={cabecera.municipio}
+                      onChange={(e) =>
+                        setCabeceras((actuales) =>
+                          actuales.map((actual, posicion) =>
+                            posicion === indice
+                              ? { ...actual, municipio: e.target.value }
+                              : actual
+                          )
+                        )
+                      }
+                      className="!h-[38px] bg-white"
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
           </div>
+
+          {/* La lista de provincias se desplaza dentro de la tarjeta: el botón
+              queda siempre a la vista, sin depender del desplazamiento de la página. */}
+          <div className="flex shrink-0 items-center gap-3 border-t border-slate-200 bg-white px-6 py-3">
+            <p className="hidden text-xs text-slate-500 sm:block">
+              Los cambios se aplican a los próximos cálculos y exportaciones.
+            </p>
+            <Button
+              type="submit"
+              disabled={guardandoTarifas}
+              className="ml-auto bg-primary hover:bg-primary/90 !h-[42px] px-6 font-medium"
+            >
+              {guardandoTarifas ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <>
+                  <Save className="w-4 h-4 mr-2" /> Guardar tarifas
+                </>
+              )}
+            </Button>
+          </div>
+        </form>
+      )}
+
+      {pestana === "usuarios" && (
+        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <div className="flex flex-col gap-3 border-b border-slate-200 p-6 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 className="flex items-center gap-2 text-xl font-semibold text-slate-900">
+                <Users className="w-5 h-5 text-slate-600" />
+                Usuarios registrados
+              </h2>
+              <p className="mt-1 text-sm text-slate-500">
+                {usuarios.length === 1
+                  ? "1 cuenta con acceso"
+                  : `${usuarios.length} cuentas con acceso`}
+              </p>
+            </div>
+            <Button
+              type="button"
+              onClick={abrirAlta}
+              className="bg-primary hover:bg-primary/90 !h-[42px] px-4 font-medium"
+            >
+              <UserPlus className="w-4 h-4 mr-2" /> Nuevo usuario
+            </Button>
+          </div>
+
+          {loading ? (
+            <div className="p-12 flex justify-center"><Loader2 className="w-8 h-8 animate-spin text-primary" /></div>
+          ) : error ? (
+            <div className="p-6 text-red-600 bg-red-50">{error}</div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="bg-slate-50 border-b border-slate-200">
+                  <tr>
+                    <th className="px-6 py-4 font-semibold text-slate-700">Usuario</th>
+                    <th className="px-6 py-4 font-semibold text-slate-700">Rol</th>
+                    <th className="px-6 py-4 font-semibold text-slate-700">Repartidor</th>
+                    <th className="px-6 py-4 font-semibold text-slate-700 text-right">Acciones</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {usuarios.map((u) => (
+                    <tr key={u.username} className="border-b border-slate-100 last:border-0 hover:bg-slate-50/50">
+                      <td className="px-6 py-4 font-medium text-slate-900">{u.username}</td>
+                      <td className="px-6 py-4">
+                        <span className={`px-2.5 py-1 rounded-full text-xs font-medium ${
+                          u.role === 'admin'
+                            ? 'bg-primary/10 text-primary'
+                            : u.role === 'repartidor'
+                            ? 'bg-emerald-50 text-emerald-700'
+                            : 'bg-slate-100 text-slate-700'
+                        }`}>
+                          {u.role.toUpperCase()}
+                        </span>
+                      </td>
+                      <td className="px-6 py-4 text-slate-600">
+                        {u.repartidor ?? "—"}
+                      </td>
+                      <td className="px-6 py-4 text-right">
+                        {u.username === "admin" ? (
+                          <span
+                            className="inline-flex p-2 text-slate-300"
+                            title="Usuario protegido: no se puede editar ni eliminar"
+                          >
+                            <Lock className="w-4 h-4" />
+                            <span className="sr-only">Protegido</span>
+                          </span>
+                        ) : (
+                          <div className="flex justify-end gap-1">
+                            <button
+                              onClick={() => {
+                                setUsuarioEditando(u);
+                                setEditRole(u.role);
+                                setEditRepartidor(u.repartidor ?? "");
+                                setEditPassword("");
+                                setEditPasswordConfirm("");
+                              }}
+                              className="p-2 text-slate-400 hover:text-primary hover:bg-primary/5 rounded-lg transition-colors"
+                              title="Editar usuario"
+                            >
+                              <Edit2 className="w-4 h-4" />
+                            </button>
+                            <button
+                                onClick={() => setUsuarioAEliminar(u.username)}
+                                className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                                title="Eliminar usuario"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                  {usuarios.length === 0 && (
+                    <tr><td colSpan={4} className="px-6 py-8 text-center text-slate-500">No hay usuarios registrados.</td></tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
+      )}
 
-        <div className="mt-5 flex justify-end">
-          <Button
-            type="submit"
-            disabled={guardandoTarifas}
-            className="bg-primary hover:bg-primary/90 !h-[42px] px-6 font-medium"
-          >
-            {guardandoTarifas ? (
-              <Loader2 className="w-4 h-4 animate-spin" />
-            ) : (
-              <>
-                <Save className="w-4 h-4 mr-2" /> Guardar tarifas
-              </>
-            )}
-          </Button>
-        </div>
-      </form>
-
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
-        <h2 className="text-xl font-semibold mb-4 flex items-center gap-2">
-          <UserPlus className="w-5 h-5 text-primary" />
-          Crear nuevo usuario
-        </h2>
-
-        <form onSubmit={handleCrearUsuario} className="flex flex-col md:flex-row gap-4 w-full">
-          {/* Campo Usuario */}
-          <div className="flex flex-col justify-end flex-1 min-w-[150px]">
-            <Label className="text-sm font-medium text-slate-700 mb-2">Usuario</Label>
+      {/* MODAL DE ALTA */}
+      <Modal
+        isOpen={creandoUsuario}
+        onClose={() => setCreandoUsuario(false)}
+        title="Nuevo usuario"
+      >
+        <form onSubmit={handleCrearUsuario} className="space-y-4">
+          <div>
+            <Label className="mb-2 block">Usuario</Label>
             <Input
               required
               value={nuevoUser.username}
-              onChange={(e) => setNuevoUser({...nuevoUser, username: e.target.value})}
+              onChange={(e) => setNuevoUser({ ...nuevoUser, username: e.target.value })}
               placeholder="ej. juanperez"
               className="!h-[42px] bg-white"
             />
           </div>
 
-          {/* Campo Contraseña */}
-          <div className="flex flex-col justify-end flex-1 min-w-[150px]">
-            <Label className="text-sm font-medium text-slate-700 mb-2">Contraseña</Label>
+          <div>
+            <Label className="mb-2 block">Contraseña</Label>
             <div className="relative">
               <Input
                 required
                 minLength={8}
                 type={showPassCreate ? "text" : "password"}
                 value={nuevoUser.password}
-                onChange={(e) => setNuevoUser({...nuevoUser, password: e.target.value})}
+                onChange={(e) => setNuevoUser({ ...nuevoUser, password: e.target.value })}
                 onInvalid={(e) =>
                   e.currentTarget.setCustomValidity(
                     "La contraseña debe tener al menos 8 caracteres."
@@ -433,21 +592,24 @@ export default function ConfiguracionPage() {
             </div>
           </div>
 
-          <div className="flex flex-col justify-end flex-1 min-w-[150px]">
-            <Label className="text-sm font-medium text-slate-700 mb-2">Confirmar Contraseña</Label>
+          <div>
+            <Label className="mb-2 block">Confirmar contraseña</Label>
             <Input
               required
               type={showPassCreate ? "text" : "password"}
               value={confirmPasswordCreate}
               onChange={(e) => setConfirmPasswordCreate(e.target.value)}
               placeholder="Repite la contraseña"
-              className={`!h-[42px] bg-white ${confirmPasswordCreate && nuevoUser.password !== confirmPasswordCreate ? "border-red-500" : ""}`}
+              className={`!h-[42px] bg-white ${
+                confirmPasswordCreate && nuevoUser.password !== confirmPasswordCreate
+                  ? "border-red-500"
+                  : ""
+              }`}
             />
           </div>
 
-          {/* Campo Rol */}
-          <div className="flex flex-col justify-end w-full md:w-[150px]">
-            <Label className="text-sm font-medium text-slate-700 mb-2">Rol</Label>
+          <div>
+            <Label className="mb-2 block">Rol</Label>
             <Select
               value={nuevoUser.role}
               onValueChange={(v) =>
@@ -469,12 +631,9 @@ export default function ConfiguracionPage() {
             </Select>
           </div>
 
-          {/* Solo para el rol repartidor: a qué etiqueta de Rutas pertenece */}
           {nuevoUser.role === "repartidor" && (
-            <div className="flex flex-col justify-end flex-1 min-w-[170px]">
-              <Label className="text-sm font-medium text-slate-700 mb-2">
-                Repartidor
-              </Label>
+            <div>
+              <Label className="mb-2 block">Repartidor</Label>
               <Select
                 value={nuevoUser.repartidor}
                 onValueChange={(v) =>
@@ -501,102 +660,16 @@ export default function ConfiguracionPage() {
             </div>
           )}
 
-          {/* Botón Crear */}
-          <div className="flex flex-col justify-end pb-[2px]">
-            <Button
-              type="submit"
-              disabled={creando}
-              className="bg-primary hover:bg-primary/90 !h-[42px] px-6 font-medium"
-            >
-              {creando ? <Loader2 className="w-4 h-4 animate-spin" /> : "Crear"}
+          <div className="flex justify-end gap-2 pt-4">
+            <Button type="button" variant="outline" onClick={() => setCreandoUsuario(false)} className="!h-[42px]">
+              Cancelar
+            </Button>
+            <Button type="submit" disabled={creando} className="bg-primary hover:bg-primary/90 !h-[42px]">
+              {creando ? <Loader2 className="w-4 h-4 animate-spin" /> : "Crear usuario"}
             </Button>
           </div>
         </form>
-      </div>
-
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-        <div className="p-6 border-b border-slate-200">
-          <h2 className="text-xl font-semibold flex items-center gap-2">
-            <Users className="w-5 h-5 text-slate-600" />
-            Usuarios registrados
-          </h2>
-        </div>
-
-        {loading ? (
-          <div className="p-12 flex justify-center"><Loader2 className="w-8 h-8 animate-spin text-primary" /></div>
-        ) : error ? (
-          <div className="p-6 text-red-600 bg-red-50">{error}</div>
-        ) : (
-          <table className="w-full text-left text-sm">
-            <thead className="bg-slate-50 border-b border-slate-200">
-              <tr>
-                <th className="px-6 py-4 font-semibold text-slate-700">Usuario</th>
-                <th className="px-6 py-4 font-semibold text-slate-700">Rol</th>
-                <th className="px-6 py-4 font-semibold text-slate-700">Repartidor</th>
-                <th className="px-6 py-4 font-semibold text-slate-700 text-right">Acciones</th>
-              </tr>
-            </thead>
-            <tbody>
-              {usuarios.map((u) => (
-                <tr key={u.username} className="border-b border-slate-100 last:border-0 hover:bg-slate-50/50">
-                  <td className="px-6 py-4 font-medium text-slate-900">{u.username}</td>
-                  <td className="px-6 py-4">
-                    <span className={`px-2.5 py-1 rounded-full text-xs font-medium ${
-                      u.role === 'admin'
-                        ? 'bg-primary/10 text-primary'
-                        : u.role === 'repartidor'
-                        ? 'bg-emerald-50 text-emerald-700'
-                        : 'bg-slate-100 text-slate-700'
-                    }`}>
-                      {u.role.toUpperCase()}
-                    </span>
-                  </td>
-                  <td className="px-6 py-4 text-slate-600">
-                    {u.repartidor ?? "—"}
-                  </td>
-                  <td className="px-6 py-4 text-right">
-                    {u.username === "admin" ? (
-                      <span
-                        className="inline-flex p-2 text-slate-300"
-                        title="Usuario protegido: no se puede editar ni eliminar"
-                      >
-                        <Lock className="w-4 h-4" />
-                        <span className="sr-only">Protegido</span>
-                      </span>
-                    ) : (
-                      <div className="flex justify-end gap-1">
-                        <button
-                          onClick={() => {
-                            setUsuarioEditando(u);
-                            setEditRole(u.role);
-                            setEditRepartidor(u.repartidor ?? "");
-                            setEditPassword("");
-                            setEditPasswordConfirm("");
-                          }}
-                          className="p-2 text-slate-400 hover:text-primary hover:bg-primary/5 rounded-lg transition-colors"
-                          title="Editar usuario"
-                        >
-                          <Edit2 className="w-4 h-4" />
-                        </button>
-                        <button
-                            onClick={() => setUsuarioAEliminar(u.username)}
-                            className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-                            title="Eliminar usuario"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    )}
-                  </td>
-                </tr>
-              ))}
-              {usuarios.length === 0 && (
-                <tr><td colSpan={4} className="px-6 py-8 text-center text-slate-500">No hay usuarios registrados.</td></tr>
-              )}
-            </tbody>
-          </table>
-        )}
-      </div>
+      </Modal>
 
       {/* MODAL DE EDICIÓN */}
       <Modal
@@ -710,6 +783,7 @@ export default function ConfiguracionPage() {
           </div>
         </form>
       </Modal>
+
       {/* Modal de Confirmación de Eliminación */}
       <Modal
           isOpen={usuarioAEliminar !== null}

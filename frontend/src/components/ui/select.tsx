@@ -4,6 +4,7 @@ import * as React from "react"
 import { Select as SelectPrimitive } from "@base-ui/react/select"
 import { cn } from "cn"
 import { ChevronDownIcon, CheckIcon, ChevronUpIcon } from "lucide-react"
+import { useModalContainer } from "./modal"
 
 const Select = SelectPrimitive.Root
 
@@ -69,8 +70,10 @@ function SelectContent({
     SelectPrimitive.Positioner.Props,
     "align" | "alignOffset" | "side" | "sideOffset" | "alignItemWithTrigger"
   >) {
+  // Dentro de un Modal el portal va al diálogo; fuera, al <body> como siempre.
+  const contenedorModal = useModalContainer();
   return (
-    <SelectPrimitive.Portal>
+    <SelectPrimitive.Portal container={contenedorModal}>
       <SelectPrimitive.Positioner
         side={side}
         sideOffset={sideOffset}

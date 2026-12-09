@@ -544,6 +544,22 @@ def test_las_exportaciones_salen_de_la_tabla_hbls(cliente):
     assert resumen["Total Paradas"].iloc[0] == 2
 
 
+def test_las_exportaciones_del_manifiesto_son_solo_para_el_admin(cliente):
+    # Con sesión de repartidor no se baja el manifiesto entero: solo el admin
+    # exporta, y el repartidor tiene su propia descarga filtrada.
+    manifiesto_id, _, _ = _preparar_dos_repartidores(cliente)
+    _login(cliente, USUARIO_MIO_A, CLAVE_PRUEBA)
+
+    for url in (
+        f"/api/manifiestos/exportar-por-id/{manifiesto_id}/PROVINCIA-PRUEBA",
+        f"/api/manifiestos/exportar-ruta-por-id/{manifiesto_id}/PROVINCIA-PRUEBA",
+        f"/api/manifiestos/exportar-municipios-por-id/{manifiesto_id}/PROVINCIA-PRUEBA",
+        f"/api/manifiestos/exportar-todas-por-id/{manifiesto_id}",
+    ):
+        respuesta = cliente.post(url)
+        assert respuesta.status_code == 403, url
+
+
 def test_una_exportacion_rellena_los_extra_de_un_manifiesto_antiguo(cliente, monkeypatch):
     """Un manifiesto sin columnas extra las recibe del Excel una sola vez."""
     _login(cliente, *ADMIN)

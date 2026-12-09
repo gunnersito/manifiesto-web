@@ -244,7 +244,10 @@ def _df_exportacion(manifiesto_id: int) -> pd.DataFrame:
     df = _df_desde_hbls(filas)
     return marcar_paradas(enriquecer_df_con_estados(df))
 
-@router.post("/exportar-por-id/{manifiesto_id}/{provincia}")
+@router.post(
+    "/exportar-por-id/{manifiesto_id}/{provincia}",
+    dependencies=[Depends(verificar_admin)],
+)
 async def exportar_provincia_por_id(manifiesto_id: int, provincia: str):
     df = _df_exportacion(manifiesto_id)
 
@@ -256,7 +259,10 @@ async def exportar_provincia_por_id(manifiesto_id: int, provincia: str):
     nombre_base = meta["nombre_archivo"].replace(".xlsx", "").replace(".xls", "") if meta else str(manifiesto_id)
     return Response(content=excel_bytes, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", headers={"Content-Disposition": f'attachment; filename="manifiesto_{provincia}_{nombre_base}.xlsx"'})
 
-@router.post("/exportar-ruta-por-id/{manifiesto_id}/{provincia}")
+@router.post(
+    "/exportar-ruta-por-id/{manifiesto_id}/{provincia}",
+    dependencies=[Depends(verificar_admin)],
+)
 async def exportar_ruta_por_id(manifiesto_id: int, provincia: str):
     df = _df_exportacion(manifiesto_id)
 
@@ -268,7 +274,10 @@ async def exportar_ruta_por_id(manifiesto_id: int, provincia: str):
     nombre_base = meta["nombre_archivo"].replace(".xlsx", "").replace(".xls", "") if meta else str(manifiesto_id)
     return Response(content=excel_bytes, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", headers={"Content-Disposition": f'attachment; filename="ruta_{provincia}_{nombre_base}.xlsx"'})
 
-@router.post("/exportar-municipios-por-id/{manifiesto_id}/{provincia}")
+@router.post(
+    "/exportar-municipios-por-id/{manifiesto_id}/{provincia}",
+    dependencies=[Depends(verificar_admin)],
+)
 async def exportar_municipios_por_id(manifiesto_id: int, provincia: str):
     df = _df_exportacion(manifiesto_id)
 
@@ -280,7 +289,10 @@ async def exportar_municipios_por_id(manifiesto_id: int, provincia: str):
     nombre_base = meta["nombre_archivo"].replace(".xlsx", "").replace(".xls", "") if meta else str(manifiesto_id)
     return Response(content=excel_bytes, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", headers={"Content-Disposition": f'attachment; filename="manifiesto_{provincia}_municipios_{nombre_base}.xlsx"'})
 
-@router.post("/exportar-todas-por-id/{manifiesto_id}")
+@router.post(
+    "/exportar-todas-por-id/{manifiesto_id}",
+    dependencies=[Depends(verificar_admin)],
+)
 async def exportar_todas_por_id(manifiesto_id: int):
     df = _df_exportacion(manifiesto_id)
 

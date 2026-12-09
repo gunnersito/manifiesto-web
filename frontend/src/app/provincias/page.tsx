@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, useState, useEffect, useEffectEvent, useRef } from "react";
+import Cookies from "js-cookie";
 import { useManifiesto } from "@/contexts/ManifiestoContext";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
@@ -141,6 +142,8 @@ function ResumenProvincias({ manifiestoId, metadata, busquedaInicial = "", estad
   const [error, setError] = useState<string | null>(null);
   const [haBuscado, setHaBuscado] = useState(Boolean(busquedaInicial || estadoInicial));
   const [paradasBuscadas, setParadasBuscadas] = useState<any[] | null>(null);
+  // Solo el admin exporta: una cuenta de reparto o de invitado no ve el botón.
+  const [esAdmin, setEsAdmin] = useState(false);
 
   const temporizador = useRef<ReturnType<typeof setTimeout> | null>(null);
   const filtrosAplicados = useRef<[string, string]>(["", ""]);
@@ -182,6 +185,10 @@ function ResumenProvincias({ manifiestoId, metadata, busquedaInicial = "", estad
 
   // Envuelve la función actual para poder llamarla desde el temporizador sin depender de ella
   const aplicarFiltrosDiferido = useEffectEvent(() => { void aplicarFiltros(); });
+
+  useEffect(() => {
+    setEsAdmin(Cookies.get("role") === "admin");
+  }, []);
 
   // Al volver de una provincia recuperamos su búsqueda desde la URL (una sola vez, al montar).
   // Se lanza fuera del render para no encadenar el setState de aplicarFiltros en el efecto.
@@ -246,16 +253,18 @@ function ResumenProvincias({ manifiestoId, metadata, busquedaInicial = "", estad
               <CheckCircle className="w-6 h-6 text-green-600" />
               <h2 className="text-xl font-semibold text-slate-900">{metadata.nombre_archivo}</h2>
             </div>
-            <button
-              onClick={async () => {
-                try {
-                  await exportarTodasProvinciasPorId(manifiestoId, metadata?.nombre_archivo || "");
-                } catch (err) { toast.error("Error al exportar todas las provincias"); }
-              }}
-              className="inline-flex items-center gap-2 bg-primary hover:bg-primary/90 text-white text-sm font-semibold px-5 py-2.5 rounded-lg shadow-sm transition-all"
-            >
-              <Download className="w-4 h-4" /> Exportar todas
-            </button>
+            {esAdmin && (
+              <button
+                onClick={async () => {
+                  try {
+                    await exportarTodasProvinciasPorId(manifiestoId, metadata?.nombre_archivo || "");
+                  } catch (err) { toast.error("Error al exportar todas las provincias"); }
+                }}
+                className="inline-flex items-center gap-2 bg-primary hover:bg-primary/90 text-white text-sm font-semibold px-5 py-2.5 rounded-lg shadow-sm transition-all"
+              >
+                <Download className="w-4 h-4" /> Exportar todas
+              </button>
+            )}
           </div>
 
           <div className="flex flex-wrap gap-2">
@@ -344,6 +353,8 @@ function DetalleProvincia({ provincia, manifiestoId, metadata, busquedaInicial =
   const [estadoFiltro, setEstadoFiltro] = useState(estadoInicial);
   const [ubicacionFiltro, setUbicacionFiltro] = useState("");
   const [cargandoFiltro, setCargandoFiltro] = useState(false);
+  // Las exportaciones de una provincia también son solo del admin.
+  const [esAdmin, setEsAdmin] = useState(false);
 
   const temporizador = useRef<ReturnType<typeof setTimeout> | null>(null);
   const filtrosAplicados = useRef<[string, string]>(["", ""]);
@@ -355,6 +366,10 @@ function DetalleProvincia({ provincia, manifiestoId, metadata, busquedaInicial =
       temporizador.current = null;
     }
   };
+
+  useEffect(() => {
+    setEsAdmin(Cookies.get("role") === "admin");
+  }, []);
 
   useEffect(() => {
     cargarParadas();
@@ -481,6 +496,7 @@ function DetalleProvincia({ provincia, manifiestoId, metadata, busquedaInicial =
               <h2 className="text-2xl font-bold text-slate-900">{paradas.provincia}</h2>
             </div>
 
+            {esAdmin && (
             <details className="group relative">
               <summary className="list-none cursor-pointer inline-flex items-center gap-2 bg-primary hover:bg-primary/90 text-white text-sm font-medium px-4 py-2 rounded-lg transition-colors select-none">
                 <Download className="w-4 h-4" /> <span>Descargar</span>
@@ -498,6 +514,7 @@ function DetalleProvincia({ provincia, manifiestoId, metadata, busquedaInicial =
                 </button>
               </div>
             </details>
+            )}
           </div>
 
           <div className="flex flex-wrap gap-2">

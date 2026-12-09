@@ -117,12 +117,13 @@ export default function Sidebar() {
     esActiva(item.href)
   );
 
-  // Los invitados no ven "Subir" ni "Configuración". La cuenta de reparto solo
-  // tiene su ruta y su perfil: el resto de la operación no es suya.
+  // Los invitados no ven "Subir", "Exportar" ni "Configuración": las
+  // exportaciones son solo del admin. La cuenta de reparto solo tiene su ruta
+  // y su perfil: el resto de la operación no es suya.
   const puedeVer = (href: string) => {
     if (isAdmin) return true;
     if (esRepartidor) return href === "/mi-ruta" || href === "/perfil";
-    return href !== "/" && href !== "/configuracion";
+    return href !== "/" && href !== "/configuracion" && href !== "/exportar";
   };
 
   return (

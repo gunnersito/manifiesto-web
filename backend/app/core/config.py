@@ -103,12 +103,15 @@ ORDEN_PROVINCIAS = json.loads(ORDEN_PROVINCIAS_PATH.read_text(encoding="utf-8"))
 PRECIO_PARADA_CABECERA = 5.0
 PRECIO_PARADA_MUNICIPIO = 10.0
 
-# Municipio que es la cabecera de cada provincia. Solo se usa la primera vez,
-# para sembrar la tabla: después manda lo que se guarde en Configuración.
+# Municipio que es la cabecera de cada provincia. Se usa para sembrar la tabla
+# y, al arrancar, para corregir las provincias sin cabecera; después manda lo
+# que se guarde en Configuración. Un valor vacío deja la provincia sin
+# cabecera: todas sus paradas se cobran al precio de cabecera. La Habana no
+# tiene cabecera provincial.
 MUNICIPIOS_CABECERA = {
     "Pinar del Río": "Pinar del Río",
     "Artemisa": "Artemisa",
-    "La Habana": "La Habana",
+    "La Habana": "",
     "Mayabeque": "San José de las Lajas",
     "Matanzas": "Matanzas",
     "Cienfuegos": "Cienfuegos",
@@ -123,6 +126,15 @@ MUNICIPIOS_CABECERA = {
     "Guantánamo": "Guantánamo",
     "Isla de la Juventud": "Nueva Gerona",
 }
+
+# Provincias que no tienen cabecera provincial. En cada arranque se vacía la
+# cabecera que tuvieran guardada (las bases viejas guardaron "La Habana" y
+# cobraban sus paradas a 10 USD). Las cabeceras válidas no se tocan.
+PROVINCIAS_SIN_CABECERA = [
+    provincia
+    for provincia, municipio in MUNICIPIOS_CABECERA.items()
+    if not municipio.strip()
+]
 
 # ============================================================
 # SEGURIDAD Y AUTENTICACIÓN (JWT)

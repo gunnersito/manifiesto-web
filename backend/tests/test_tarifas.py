@@ -56,6 +56,61 @@ def test_una_parada_de_cabecera_cuesta_5_y_una_de_municipio_10():
     assert precio_de_parada(TARIFAS, "GRANMA", "BAYAMO") == ("cabecera", 5.0)
 
 
+def test_la_habana_es_la_unica_provincia_sin_cabecera():
+    # Al arrancar se vacía la cabecera de estas provincias: la lista tiene que
+    # ser la misma que la de la semilla.
+    from app.core.config import MUNICIPIOS_CABECERA, PROVINCIAS_SIN_CABECERA
+
+    assert PROVINCIAS_SIN_CABECERA == ["La Habana"]
+    assert MUNICIPIOS_CABECERA["La Habana"] == ""
+
+
+def test_el_arranque_borra_la_cabecera_vieja_solo_de_las_provincias_sin_cabecera():
+    # La base vieja tenía "La Habana" guardada como cabecera de La Habana. La
+    # corrección del arranque la vacía y no toca ninguna cabecera válida.
+    from app.core.database import _quitar_cabecera_a_provincias_sin_cabecera
+
+    llamadas = []
+
+    class CursorFalso:
+        rowcount = 1
+
+        def execute(self, sql, params):
+            llamadas.append((sql, params))
+
+    assert _quitar_cabecera_a_provincias_sin_cabecera(CursorFalso()) == 1
+    assert llamadas == [
+        (
+            "UPDATE municipios_cabecera SET municipio = '' "
+            "WHERE provincia = ANY(%s) AND municipio <> ''",
+            (["La Habana"],),
+        )
+    ]
+
+
+def test_una_provincia_sin_cabecera_cobra_todas_sus_paradas_al_precio_de_cabecera():
+    # La Habana no tiene cabecera provincial: todos sus municipios pagan 5.
+    tarifas = {
+        **TARIFAS,
+        "cabeceras": {**TARIFAS["cabeceras"], "La Habana": ""},
+    }
+
+    assert precio_de_parada(tarifas, "La Habana", "Habana Vieja") == (
+        "municipio",
+        5.0,
+    )
+    assert precio_de_parada(tarifas, "LA HABANA", "CENTRO HABANA") == (
+        "municipio",
+        5.0,
+    )
+
+    # El resto de provincias sigue con sus dos precios.
+    assert precio_de_parada(tarifas, "Ciego de Ávila", "Morón") == (
+        "municipio",
+        10.0,
+    )
+
+
 def test_el_total_suma_todas_las_paradas_y_el_pago_solo_las_entregadas():
     # Una parada de Ciego de Ávila (5) y dos de Morón (10 cada una).
     paradas = [

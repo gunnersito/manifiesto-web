@@ -44,9 +44,12 @@ def cambiar_tarifas(datos: TarifasUpdate):
     """
     Cambia los precios y, si se envían, las cabeceras provinciales.
 
-    Las cabeceras se validan antes de guardar los precios: si alguna viene
-    incompleta o repetida, la petición falla sin dejar los precios cambiados a
+    Las cabeceras se validan antes de guardar los precios: si alguna viene sin
+    provincia o repetida, la petición falla sin dejar los precios cambiados a
     medias.
+
+    Un municipio en blanco deja la provincia sin cabecera y todas sus paradas
+    se cobran al precio de cabecera, que es el caso de La Habana.
     """
     cabeceras = None
     if datos.cabeceras is not None:
@@ -54,10 +57,10 @@ def cambiar_tarifas(datos: TarifasUpdate):
         for cabecera in datos.cabeceras:
             provincia = cabecera.provincia.strip()
             municipio = cabecera.municipio.strip()
-            if not provincia or not municipio:
+            if not provincia:
                 raise HTTPException(
                     status_code=400,
-                    detail="Cada cabecera necesita provincia y municipio",
+                    detail="Cada cabecera necesita la provincia",
                 )
             if provincia in cabeceras:
                 raise HTTPException(

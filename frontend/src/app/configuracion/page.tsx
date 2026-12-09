@@ -240,14 +240,6 @@ export default function ConfiguracionPage() {
       return;
     }
 
-    const sinCabecera = cabeceras.filter((c) => !c.municipio.trim());
-    if (sinCabecera.length > 0) {
-      toast.error(
-        `Falta la cabecera de ${sinCabecera.map((c) => c.provincia).join(", ")}.`
-      );
-      return;
-    }
-
     setGuardandoTarifas(true);
     try {
       const datos = await guardarTarifas({
@@ -393,7 +385,9 @@ export default function ConfiguracionPage() {
               </h3>
               <p className="mb-3 mt-1 text-xs text-slate-500">
                 Las paradas en ese municipio se cobran con el precio de cabecera
-                provincial.
+                provincial. Si dejas una provincia en blanco, no tiene cabecera
+                y todas sus paradas se cobran al precio de cabecera, como en La
+                Habana.
               </p>
               <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
                 {cabeceras.map((cabecera, indice) => (
@@ -402,7 +396,7 @@ export default function ConfiguracionPage() {
                       {cabecera.provincia}
                     </Label>
                     <Input
-                      required
+                      placeholder="Sin cabecera"
                       value={cabecera.municipio}
                       onChange={(e) =>
                         setCabeceras((actuales) =>

@@ -2,9 +2,10 @@
 Tarifas por parada.
 
 Cada parada se cobra según esté en la cabecera de la provincia o en otro
-municipio. El precio no se guarda en la parada: se aplica al calcularla, con
-las tarifas que haya en Configuración, así un cambio de precio vale para todos
-los manifiestos a la vez.
+municipio. Una provincia sin cabecera, como La Habana, cobra todas sus paradas
+al precio de cabecera. El precio no se guarda en la parada: se aplica al
+calcularla, con las tarifas que haya en Configuración, así un cambio de precio
+vale para todos los manifiestos a la vez.
 
 El pago al repartidor cuenta solo las paradas en estado `Entregada`.
 """
@@ -27,17 +28,22 @@ def obtener_tarifas() -> dict:
     }
 
 
-def tipo_de_parada(tarifas: dict, provincia: str, municipio: str) -> str:
-    """\"cabecera\" si la parada está en la cabecera provincial; si no, \"municipio\"."""
+def cabecera_de_provincia(tarifas: dict, provincia: str) -> str:
+    """Municipio que es la cabecera de la provincia; "" si no tiene."""
     clave_provincia = normalizar_texto(provincia)
-    cabecera = next(
+    return next(
         (
-            valor
+            str(valor).strip()
             for nombre, valor in tarifas["cabeceras"].items()
             if normalizar_texto(nombre) == clave_provincia
         ),
-        None,
+        "",
     )
+
+
+def tipo_de_parada(tarifas: dict, provincia: str, municipio: str) -> str:
+    """\"cabecera\" si la parada está en la cabecera provincial; si no, \"municipio\"."""
+    cabecera = cabecera_de_provincia(tarifas, provincia)
     if cabecera and normalizar_texto(cabecera) == normalizar_texto(municipio):
         return "cabecera"
     return "municipio"
@@ -46,9 +52,15 @@ def tipo_de_parada(tarifas: dict, provincia: str, municipio: str) -> str:
 def precio_de_parada(
     tarifas: dict, provincia: str, municipio: str
 ) -> tuple[str, float]:
-    """Tipo de parada y lo que se paga por ella."""
+    """
+    Tipo de parada y lo que se paga por ella.
+
+    Una provincia sin cabecera (La Habana) no tiene ningún municipio de
+    cabecera: todas sus paradas se cobran al precio de cabecera.
+    """
     tipo = tipo_de_parada(tarifas, provincia, municipio)
-    clave = "precio_cabecera" if tipo == "cabecera" else "precio_municipio"
+    sin_cabecera = not cabecera_de_provincia(tarifas, provincia)
+    clave = "precio_cabecera" if tipo == "cabecera" or sin_cabecera else "precio_municipio"
     return tipo, round(float(tarifas[clave]), 2)
 
 

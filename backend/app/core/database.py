@@ -2,6 +2,7 @@
 Manejo de la base de datos PostgreSQL para Supabase.
 """
 import json
+import logging
 import math
 import os
 import re
@@ -18,7 +19,10 @@ from app.core.config import (
     ORDEN_PROVINCIAS,
     PRECIO_PARADA_CABECERA,
     PRECIO_PARADA_MUNICIPIO,
+    PROVINCIAS_SIN_CABECERA,
 )
+
+logger = logging.getLogger(__name__)
 
 
 # ============================================================
@@ -113,6 +117,26 @@ def get_db_connection():
             "conexión de PostgreSQL antes de arrancar la API o de crear el admin."
         )
     return psycopg2.connect(dsn)
+
+def _quitar_cabecera_a_provincias_sin_cabecera(cursor) -> int:
+    """
+    Vacía la cabecera guardada de las provincias que no tienen cabecera.
+
+    Las bases sembradas antes de este cambio guardaron "La Habana" como
+    cabecera de La Habana, así que sus paradas se cobraban a 10 USD. Se
+    corrige en cada arranque; el resto de cabeceras no se toca. Devuelve
+    cuántas filas cambió.
+    """
+    if not PROVINCIAS_SIN_CABECERA:
+        return 0
+
+    cursor.execute(
+        "UPDATE municipios_cabecera SET municipio = '' "
+        "WHERE provincia = ANY(%s) AND municipio <> ''",
+        (PROVINCIAS_SIN_CABECERA,),
+    )
+    return cursor.rowcount
+
 
 def init_db():
     """Crea todas las tablas necesarias si no existen."""
@@ -332,6 +356,16 @@ def init_db():
             for provincia in ORDEN_PROVINCIAS
         ],
     )
+
+    # Corrige las cabeceras guardadas por la semilla vieja en las provincias que
+    # no tienen cabecera (La Habana). Se hace con el mismo cursor para no dejar
+    # la transacción de la semilla a medias.
+    corregidas = _quitar_cabecera_a_provincias_sin_cabecera(cursor)
+    if corregidas:
+        logger.info(
+            "Quitada la cabecera vieja de %s provincia(s) sin cabecera provincial",
+            corregidas,
+        )
 
     conn.commit()
     cursor.close()
@@ -1291,11 +1325,16 @@ def obtener_municipios_cabecera() -> dict:
 
 
 def guardar_municipios_cabecera(cabeceras: dict) -> None:
-    """Actualiza la cabecera de las provincias indicadas."""
+    """
+    Actualiza la cabecera de las provincias indicadas.
+
+    Un municipio en blanco se guarda tal cual: esa provincia se queda sin
+    cabecera y todas sus paradas se cobran al precio de cabecera.
+    """
     filas = [
-        (provincia, municipio)
+        (provincia, municipio.strip())
         for provincia, municipio in cabeceras.items()
-        if provincia.strip() and municipio.strip()
+        if provincia.strip()
     ]
     if not filas:
         return

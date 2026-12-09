@@ -16,7 +16,9 @@ os.environ.setdefault("SUPABASE_URL", "https://proyecto-de-pruebas.supabase.co")
 os.environ.setdefault("SUPABASE_KEY", "clave-solo-para-pruebas")
 
 import pandas as pd  # noqa: E402
+import pytest  # noqa: E402
 from openpyxl import Workbook  # noqa: E402
+from fastapi import HTTPException  # noqa: E402
 
 from app.services.excel_exporter import (  # noqa: E402
     GRIS_PIE,
@@ -63,6 +65,66 @@ def test_la_habana_es_la_unica_provincia_sin_cabecera():
 
     assert PROVINCIAS_SIN_CABECERA == ["La Habana"]
     assert MUNICIPIOS_CABECERA["La Habana"] == ""
+
+
+def test_no_se_puede_guardar_una_cabecera_para_la_habana():
+    # El arranque borra cualquier cabecera de La Habana, así que la petición
+    # falla antes de guardar nada en vez de aceptar un valor que se perdería.
+    from app.api.routes.tarifas import CabeceraBase, TarifasUpdate, cambiar_tarifas
+
+    datos = TarifasUpdate(
+        precio_cabecera=5.0,
+        precio_municipio=10.0,
+        cabeceras=[CabeceraBase(provincia="La Habana", municipio="Habana Vieja")],
+    )
+
+    with pytest.raises(HTTPException) as error:
+        cambiar_tarifas(datos)
+
+    assert error.value.status_code == 400
+    assert "no tiene cabecera provincial" in error.value.detail
+    assert "La Habana" in error.value.detail
+
+
+def test_la_habana_en_blanco_se_guarda_junto_a_las_demas(monkeypatch):
+    # La misma petición con la cabecera de La Habana en blanco sí pasa: lo que
+    # se rechaza es escribirle un municipio, no guardar el resto.
+    from app.api.routes import tarifas as modulo
+
+    guardado = {}
+    monkeypatch.setattr(
+        modulo,
+        "guardar_precios_parada",
+        lambda cabecera, municipio: guardado.update(precios=(cabecera, municipio)),
+    )
+    monkeypatch.setattr(
+        modulo,
+        "guardar_municipios_cabecera",
+        lambda cabeceras: guardado.update(cabeceras=cabeceras),
+    )
+    monkeypatch.setattr(
+        modulo,
+        "obtener_tarifas",
+        lambda: {
+            "precio_cabecera": 5.0,
+            "precio_municipio": 10.0,
+            "cabeceras": guardado["cabeceras"],
+        },
+    )
+
+    modulo.cambiar_tarifas(
+        modulo.TarifasUpdate(
+            precio_cabecera=5.0,
+            precio_municipio=10.0,
+            cabeceras=[
+                modulo.CabeceraBase(provincia="La Habana", municipio=""),
+                modulo.CabeceraBase(provincia="Granma", municipio="Bayamo"),
+            ],
+        )
+    )
+
+    assert guardado["precios"] == (5.0, 10.0)
+    assert guardado["cabeceras"] == {"La Habana": "", "Granma": "Bayamo"}
 
 
 def test_el_arranque_borra_la_cabecera_vieja_solo_de_las_provincias_sin_cabecera():

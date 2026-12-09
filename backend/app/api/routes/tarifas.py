@@ -12,8 +12,14 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from app.api.routes.manifiestos import verificar_admin, verificar_lector
+from app.core.config import PROVINCIAS_SIN_CABECERA
 from app.core.database import guardar_municipios_cabecera, guardar_precios_parada
+from app.services.paradas_service import normalizar_texto
 from app.services.tarifas_service import obtener_tarifas
+
+# Provincias que no tienen cabecera provincial (La Habana), sin acentos ni
+# mayúsculas para comparar con lo que llegue de la petición.
+_PROVINCIAS_SIN_CABECERA = {normalizar_texto(p) for p in PROVINCIAS_SIN_CABECERA}
 
 router = APIRouter(
     prefix="/tarifas",
@@ -49,7 +55,9 @@ def cambiar_tarifas(datos: TarifasUpdate):
     medias.
 
     Un municipio en blanco deja la provincia sin cabecera y todas sus paradas
-    se cobran al precio de cabecera, que es el caso de La Habana.
+    se cobran al precio de cabecera, que es el caso de La Habana. A una
+    provincia sin cabecera no se le puede guardar ningún municipio: la
+    petición falla en vez de guardar un valor que el arranque borraría.
     """
     cabeceras = None
     if datos.cabeceras is not None:
@@ -66,6 +74,14 @@ def cambiar_tarifas(datos: TarifasUpdate):
                 raise HTTPException(
                     status_code=400,
                     detail=f"La provincia {provincia} viene repetida en las cabeceras",
+                )
+            if municipio and normalizar_texto(provincia) in _PROVINCIAS_SIN_CABECERA:
+                raise HTTPException(
+                    status_code=400,
+                    detail=(
+                        f"{provincia} no tiene cabecera provincial: deja el campo "
+                        "en blanco."
+                    ),
                 )
             cabeceras[provincia] = municipio
 

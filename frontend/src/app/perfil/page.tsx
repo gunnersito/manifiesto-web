@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Cookies from "js-cookie";
 import {
   Download,
+  FileSpreadsheet,
   KeyRound,
   Loader2,
   ArrowLeft,
@@ -18,7 +19,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useManifiesto } from "@/contexts/ManifiestoContext";
-import { api, descargarMiRutaCompletaExcel } from "@/lib/api";
+import {
+  api,
+  descargarMiManifiestoExcel,
+  descargarMiRutaCompletaExcel,
+} from "@/lib/api";
 import { toast } from "sonner";
 
 export default function PerfilPage() {
@@ -32,6 +37,7 @@ export default function PerfilPage() {
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
   const [descargandoTodo, setDescargandoTodo] = useState(false);
+  const [descargandoManifiesto, setDescargandoManifiesto] = useState(false);
 
   useEffect(() => {
     const u = localStorage.getItem("username");
@@ -56,6 +62,24 @@ export default function PerfilPage() {
       );
     } finally {
       setDescargandoTodo(false);
+    }
+  };
+
+  const handleDescargarManifiesto = async () => {
+    if (!manifiestoId) return;
+    setDescargandoManifiesto(true);
+    try {
+      await descargarMiManifiestoExcel(manifiestoId);
+      toast.success("Manifiesto descargado.");
+    } catch (err: unknown) {
+      const estado = (err as { response?: { status?: number } }).response?.status;
+      toast.error(
+        estado === 404
+          ? "No tienes municipios asignados en este manifiesto."
+          : "No se pudo descargar el manifiesto."
+      );
+    } finally {
+      setDescargandoManifiesto(false);
     }
   };
 
@@ -117,6 +141,34 @@ export default function PerfilPage() {
               Elige un manifiesto en el menú lateral para poder descargarlo.
             </p>
           )}
+
+          <div className="mt-6 pt-6 border-t border-slate-100">
+            <div className="flex items-center gap-3 mb-4">
+              <div className="bg-primary/10 p-3 rounded-full">
+                <FileSpreadsheet className="w-6 h-6 text-primary" />
+              </div>
+              <div>
+                <h2 className="text-xl font-bold text-slate-900">Manifiesto</h2>
+                <p className="text-slate-500 text-sm">
+                  Excel completo de tu provincia o municipios asignados, con
+                  una hoja por provincia y el resumen general.
+                </p>
+              </div>
+            </div>
+
+            <Button
+              onClick={handleDescargarManifiesto}
+              disabled={descargandoManifiesto || !manifiestoId}
+              className="flex items-center gap-2 bg-primary hover:bg-primary/90 !h-[42px]"
+            >
+              {descargandoManifiesto ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Download className="w-4 h-4" />
+              )}
+              Descargar manifiesto completo
+            </Button>
+          </div>
         </div>
       )}
 

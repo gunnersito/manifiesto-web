@@ -51,6 +51,7 @@ from app.core.database import (
     guardar_datos_extra,
     obtener_historial,
     eliminar_manifiesto,
+    municipios_de_repartidor,
     buscar_manifiesto_por_hash,
     repartidor_de_usuario,
 )
@@ -288,6 +289,40 @@ async def exportar_todas_por_id(manifiesto_id: int):
     meta = obtener_manifiesto(manifiesto_id)
     nombre_base = meta["nombre_archivo"].replace(".xlsx", "").replace(".xls", "") if meta else str(manifiesto_id)
     return Response(content=excel_bytes, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", headers={"Content-Disposition": f'attachment; filename="manifiesto_todas_provincias_{nombre_base}.xlsx"'})
+
+@router.get("/exportar-mis-municipios/{manifiesto_id}")
+def exportar_manifiesto_de_mis_municipios(
+    manifiesto_id: int, user: dict = Depends(verificar_repartidor)
+):
+    """
+    El manifiesto completo, solo con los municipios asignados al repartidor.
+
+    El repartidor sale del token: una cuenta no puede pedir los municipios de
+    otra. El archivo lleva las mismas hojas que el "Excel completo" del admin.
+    """
+    nombre = user["repartidor"]
+    df = _df_exportacion(manifiesto_id)
+    suyos = municipios_de_repartidor(manifiesto_id, nombre)
+    claves = pd.MultiIndex.from_frame(df[[COL_PROVINCIA, COL_MUNICIPIO]])
+    df = df[claves.isin(suyos)]
+    if len(df) == 0:
+        raise HTTPException(
+            status_code=404,
+            detail="No tienes municipios asignados en este manifiesto",
+        )
+
+    provincias = ordenar_provincias(df[COL_PROVINCIA].dropna().unique().tolist())
+    excel_bytes = exportar_todas_provincias_excel(df, provincias, obtener_tarifas())
+    meta = obtener_manifiesto(manifiesto_id)
+    nombre_base = meta["nombre_archivo"].replace(".xlsx", "").replace(".xls", "") if meta else str(manifiesto_id)
+    repartidor_archivo = nombre.replace(" ", "_")
+    return Response(
+        content=excel_bytes,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={
+            "Content-Disposition": f'attachment; filename="manifiesto_{repartidor_archivo}_{nombre_base}.xlsx"'
+        },
+    )
 
 # ============================================================
 # GUARDAR Y LISTAR

@@ -948,6 +948,39 @@ def test_el_repartidor_descarga_todas_sus_provincias_en_un_excel(cliente):
     ).status_code == 403
 
 
+def test_el_repartidor_descarga_el_manifiesto_de_sus_municipios(cliente):
+    # El mismo "Excel completo" del admin, pero solo con lo asignado: la hoja
+    # de la provincia trae sus HBL y nunca los del otro repartidor.
+    manifiesto_id, _, _ = _preparar_dos_repartidores(cliente)
+
+    _login(cliente, USUARIO_MIO_A, CLAVE_PRUEBA)
+    excel = cliente.get(f"/api/manifiestos/exportar-mis-municipios/{manifiesto_id}")
+    assert excel.status_code == 200, excel.text
+
+    hojas = pd.read_excel(BytesIO(excel.content), sheet_name=None)
+    assert list(hojas) == ["PROVINCIA-PRUEBA", "Resumen General"]
+    hbls = list(hojas["PROVINCIA-PRUEBA"]["HBL Número"].dropna())
+    assert hbls[:3] == HBL_PARADA
+    assert "PRUEBA-PARADA-D" not in hbls
+    resumen = hojas["Resumen General"]
+    assert resumen["Provincia"].iloc[0] == "PROVINCIA-PRUEBA"
+    assert resumen["Total HBLs"].iloc[0] == 3
+
+    # Un manifiesto donde no tiene nada no genera un archivo vacío.
+    _login(cliente, *ADMIN)
+    sin_asignar = _crear_manifiesto_con_paradas()
+    _login(cliente, USUARIO_MIO_A, CLAVE_PRUEBA)
+    assert cliente.get(
+        f"/api/manifiestos/exportar-mis-municipios/{sin_asignar}"
+    ).status_code == 404
+
+    # Admin y guest no tienen perfil de reparto.
+    _login(cliente, *ADMIN)
+    assert cliente.get(
+        f"/api/manifiestos/exportar-mis-municipios/{manifiesto_id}"
+    ).status_code == 403
+
+
 def test_una_cuenta_de_reparto_no_ve_la_ruta_de_otra(cliente):
     manifiesto_id, nombre_a, nombre_b = _preparar_dos_repartidores(cliente)
     params = {"provincia": "PROVINCIA-PRUEBA"}

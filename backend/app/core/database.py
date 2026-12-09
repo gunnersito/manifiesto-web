@@ -953,6 +953,21 @@ def provincias_de_repartidor(manifiesto_id: int, nombre: str) -> list[str]:
         conn.close()
 
 
+def municipios_de_repartidor(manifiesto_id: int, nombre: str) -> list[tuple[str, str]]:
+    """Pares (provincia, municipio) que tiene asignados el repartidor."""
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                "SELECT provincia, municipio FROM asignaciones_repartidor "
+                "WHERE manifiesto_id = %s AND repartidor = %s",
+                (manifiesto_id, nombre),
+            )
+            return [(fila[0], fila[1]) for fila in cursor.fetchall()]
+    finally:
+        conn.close()
+
+
 def obtener_asignaciones(manifiesto_id: int, provincia: str) -> dict:
     """{municipio: repartidor} de una provincia de un manifiesto."""
     conn = get_db_connection()

@@ -804,6 +804,29 @@ export async function descargarMiRutaCompletaExcel(
   window.URL.revokeObjectURL(link.href);
 }
 
+// El manifiesto completo, pero solo con los municipios asignados: las mismas
+// hojas y totales que el "Excel completo" del admin.
+export async function descargarMiManifiestoExcel(
+  manifiestoId: number
+): Promise<void> {
+  const response = await api.get(
+    `/manifiestos/exportar-mis-municipios/${manifiestoId}`,
+    { responseType: "blob", timeout: 180000 }
+  );
+
+  const blob = new Blob([response.data], {
+    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  });
+
+  const link = document.createElement("a");
+  link.href = window.URL.createObjectURL(blob);
+  link.download = "manifiesto_mis_municipios.xlsx";
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  window.URL.revokeObjectURL(link.href);
+}
+
 // Descarga la provincia con todas sus paradas, HBL y bultos, en el orden de la
 // pantalla y con el pie de totales del Excel de rutas.
 export async function descargarMiRutaExcel(

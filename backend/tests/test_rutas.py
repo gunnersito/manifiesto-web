@@ -23,6 +23,7 @@ from app.services.excel_exporter import (  # noqa: E402
     GRIS_PIE,
     VERDE_TOTAL,
     exportar_ruta_repartidor_excel,
+    exportar_rutas_repartidor_excel,
 )
 from app.services.rutas_service import (  # noqa: E402
     FACTOR_CARRETERA,
@@ -174,6 +175,69 @@ def test_el_excel_de_la_ruta_respeta_el_orden_de_la_pantalla():
         "Municipio", "Cabecera provincial",
     ]
     assert list(tabla["Importe (USD)"].head(2)) == [10.0, 5.0]
+
+
+def test_el_excel_de_todas_las_provincias_lleva_una_hoja_por_provincia():
+    # El repartidor baja todo lo suyo en un solo archivo: resumen delante y una
+    # hoja por provincia, cada una con el formato de la ruta de una sola.
+    def ruta(provincia: str, hbl: str, precio: float) -> dict:
+        return {
+            "repartidor": "Luis",
+            "provincia": provincia,
+            "municipios": [f"Municipio de {provincia}"],
+            "paradas": [
+                {
+                    "orden": 1,
+                    "municipio": f"Municipio de {provincia}",
+                    "direccion": "Calle 1 #100",
+                    "destinatario": "Cliente",
+                    "telefono": "5555",
+                    "hbls": [hbl],
+                    "bultos": 2,
+                    "peso": 3.0,
+                    "estado": "Entregada",
+                    "tipo": "municipio",
+                    "precio": precio,
+                    "tramo_km": 8.0,
+                    "precision": "direccion",
+                }
+            ],
+            "distancia_km": 8.0,
+            "total_paradas": 1,
+            "total_bultos": 2,
+            "total_peso": 3.0,
+            "total_importe": precio,
+            "paradas_entregadas": 1,
+            "importe_entregadas": precio,
+            "aproximadas": 0,
+            "sin_ubicar": 0,
+        }
+
+    excel = exportar_rutas_repartidor_excel(
+        [ruta("PINAR DEL RIO", "A-1", 10.0), ruta("LA HABANA", "B-1", 5.0)]
+    )
+
+    libro = load_workbook(io.BytesIO(excel))
+    assert libro.sheetnames == [
+        "Resumen",
+        "Ruta PINAR DEL RIO",
+        "Ruta LA HABANA",
+    ]
+
+    resumen = pd.read_excel(io.BytesIO(excel), sheet_name="Resumen", nrows=2)
+    assert list(resumen["Provincia"]) == ["PINAR DEL RIO", "LA HABANA"]
+    assert list(resumen["HBLs"]) == [1, 1]
+    assert list(resumen["A pagar entregadas (USD)"]) == [10.0, 5.0]
+
+    hoja = libro["Ruta LA HABANA"]
+    assert [c.value for c in hoja[1]][:3] == ["Parada", "Municipio", "Dirección"]
+    assert hoja["F2"].value == "B-1"
+
+    # Un nombre con caracteres que Excel no admite en una hoja no rompe el libro.
+    raro = load_workbook(
+        io.BytesIO(exportar_rutas_repartidor_excel([ruta("PINAR/DEL RIO", "C-1", 5.0)]))
+    )
+    assert raro.sheetnames == ["Resumen", "Ruta PINAR_DEL RIO"]
 
 
 def test_el_pie_de_la_ruta_desglosa_ciudad_y_municipios_en_orden():

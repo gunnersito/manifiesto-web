@@ -26,6 +26,7 @@ os.environ.setdefault("CORS_ORIGINS", "http://localhost:3000")
 import pandas as pd  # noqa: E402
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
+from openpyxl import load_workbook  # noqa: E402
 
 from app.core.config import COL_HBL  # noqa: E402
 from app.core.database import (  # noqa: E402
@@ -904,6 +905,47 @@ def test_mi_ruta_solo_trae_lo_asignado_a_la_cuenta(cliente):
         params={"manifiesto_id": manifiesto_id},
     )
     assert len(suya.json()["paradas"]) == 1
+
+
+def test_el_repartidor_descarga_todas_sus_provincias_en_un_excel(cliente):
+    # Un solo archivo con lo que tiene asignado: resumen delante y una hoja por
+    # provincia. Nunca incluye provincias de otro repartidor.
+    manifiesto_id, _, _ = _preparar_dos_repartidores(cliente)
+
+    _login(cliente, USUARIO_MIO_A, CLAVE_PRUEBA)
+    excel = cliente.get(
+        "/api/rutas/mios/excel", params={"manifiesto_id": manifiesto_id}
+    )
+    assert excel.status_code == 200, excel.text
+    assert excel.content[:2] == b"PK"
+
+    libro = load_workbook(BytesIO(excel.content))
+    assert libro.sheetnames == ["Resumen", "Ruta PROVINCIA-PRUEBA"]
+
+    resumen = libro["Resumen"]
+    fila = {
+        celda.value: valor.value
+        for celda, valor in zip(resumen[1], resumen[2])
+    }
+    assert fila["Provincia"] == "PROVINCIA-PRUEBA"
+    assert fila["Paradas"] == 2
+    assert fila["HBLs"] == 3
+    assert fila["Bultos"] == 3
+
+    # Un manifiesto donde no tiene nada no genera un archivo vacío.
+    _login(cliente, *ADMIN)
+    sin_asignar = _crear_manifiesto_con_paradas()
+    _login(cliente, USUARIO_MIO_A, CLAVE_PRUEBA)
+    vacio = cliente.get(
+        "/api/rutas/mios/excel", params={"manifiesto_id": sin_asignar}
+    )
+    assert vacio.status_code == 404, vacio.text
+
+    # Admin y guest no tienen perfil de reparto.
+    _login(cliente, *ADMIN)
+    assert cliente.get(
+        "/api/rutas/mios/excel", params={"manifiesto_id": manifiesto_id}
+    ).status_code == 403
 
 
 def test_una_cuenta_de_reparto_no_ve_la_ruta_de_otra(cliente):

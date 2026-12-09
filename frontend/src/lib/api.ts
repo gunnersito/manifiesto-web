@@ -780,6 +780,30 @@ export async function obtenerMiRutaProvincia(
   return response.data;
 }
 
+// Descarga de una vez todas las provincias asignadas: una hoja por provincia
+// con todos sus HBL y un resumen delante con lo que se paga por cada una.
+export async function descargarMiRutaCompletaExcel(
+  manifiestoId: number
+): Promise<void> {
+  const params = new URLSearchParams({ manifiesto_id: String(manifiestoId) });
+  const response = await api.get(`/rutas/mios/excel?${params.toString()}`, {
+    responseType: "blob",
+    timeout: 120000,
+  });
+
+  const blob = new Blob([response.data], {
+    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  });
+
+  const link = document.createElement("a");
+  link.href = window.URL.createObjectURL(blob);
+  link.download = "ruta_todas_mis_provincias.xlsx";
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  window.URL.revokeObjectURL(link.href);
+}
+
 // Descarga la provincia con todas sus paradas, HBL y bultos, en el orden de la
 // pantalla y con el pie de totales del Excel de rutas.
 export async function descargarMiRutaExcel(

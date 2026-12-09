@@ -51,7 +51,10 @@ from app.core.database import (
     repartidor_de_usuario,
 )
 from app.services.estados_service import enriquecer_df_con_estados
-from app.services.excel_exporter import exportar_ruta_repartidor_excel
+from app.services.excel_exporter import (
+    exportar_ruta_repartidor_excel,
+    exportar_rutas_repartidor_excel,
+)
 from app.services.geocoding_service import (
     GeocodificacionError,
     buscar_candidatos,
@@ -400,6 +403,38 @@ def mis_provincias(
             ),
         },
     }
+
+
+@router.get("/mios/excel")
+def mi_ruta_completa_excel(
+    manifiesto_id: int = Query(...),
+    user: dict = Depends(verificar_repartidor),
+):
+    """
+    Descarga en un solo Excel todas las provincias del repartidor.
+
+    Cada provincia va en su hoja, con todos sus HBL y paradas, y delante un
+    resumen con lo que se paga en cada una y en total.
+    """
+    nombre = user["repartidor"]
+    rutas = [
+        _ruta_calculada(manifiesto_id, nombre, provincia, False)
+        for provincia in provincias_de_repartidor(manifiesto_id, nombre)
+    ]
+    if not rutas:
+        raise HTTPException(
+            status_code=404,
+            detail="No tienes provincias asignadas en este manifiesto",
+        )
+
+    excel = exportar_rutas_repartidor_excel(rutas)
+    return Response(
+        content=excel,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={
+            "Content-Disposition": f'attachment; filename="{_nombre_de_archivo(nombre, "todas las provincias")}"'
+        },
+    )
 
 
 @router.get("/mios/{provincia}")

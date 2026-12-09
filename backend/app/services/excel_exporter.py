@@ -607,24 +607,30 @@ def _preparar_ruta_para_imprimir(hoja, columnas: list, filas: int, nota: int) ->
     hoja.page_margins.bottom = 0.4
 
 
-def exportar_ruta_repartidor_excel(ruta: dict) -> bytes:
+# Columnas de la hoja de ruta, en el mismo orden en que se imprimen.
+COLUMNAS_RUTA = [
+    "Parada", "Municipio", "Dirección", "Destinatario", "Teléfono",
+    "HBLs", "Bultos", "Peso (Kg)", "Estado", "Tipo de parada",
+    "Importe (USD)", "Km acumulados", "Ubicación",
+]
+
+ETIQUETAS_UBICACION = {
+    "direccion": "Exacta",
+    "municipio": "Aproximada",
+    "manual": "Corregida",
+    None: "Sin ubicar",
+}
+
+
+def _tabla_de_ruta(ruta: dict) -> pd.DataFrame:
     """
-    Excel de la ruta de un repartidor, en el mismo orden que la pantalla.
+    Filas de la hoja de ruta, con las columnas de la pantalla.
 
     La hoja lleva todas las paradas que recibe la ruta, sea cual sea su estado:
     los HBL entregados siguen en el listado y en el pie, para que el reparto
     quede documentado completo.
-
-    Columnas: Parada | Municipio | Dirección | Destinatario | Teléfono | HBLs |
-    Bultos | Peso (Kg) | Estado | Km acumulados | Ubicación
     """
-    etiquetas_precision = {
-        "direccion": "Exacta",
-        "municipio": "Aproximada",
-        "manual": "Corregida",
-        None: "Sin ubicar",
-    }
-
+    etiquetas_precision = ETIQUETAS_UBICACION
     filas = [
         {
             "Parada": parada["orden"],
@@ -646,23 +652,100 @@ def exportar_ruta_repartidor_excel(ruta: dict) -> bytes:
         for parada in ruta["paradas"]
     ]
 
-    columnas = [
-        "Parada", "Municipio", "Dirección", "Destinatario", "Teléfono",
-        "HBLs", "Bultos", "Peso (Kg)", "Estado", "Tipo de parada",
-        "Importe (USD)", "Km acumulados", "Ubicación",
-    ]
-    tabla = pd.DataFrame(filas, columns=columnas)
+    return pd.DataFrame(filas, columns=COLUMNAS_RUTA)
 
+
+def _nombre_de_hoja(texto: str) -> str:
+    """Nombre válido de hoja: Excel no admite \\ / * ? : [ ] y corta en 31."""
+    return re.sub(r"[\\/*?:\[\]]", "_", str(texto))[:31]
+
+
+def _hoja_de_ruta(writer, ruta: dict, nombre_hoja: str) -> None:
+    """Escribe la hoja de una ruta, lista para imprimir, con su nombre."""
+    tabla = _tabla_de_ruta(ruta)
+
+    tabla.to_excel(writer, sheet_name=nombre_hoja, index=False)
+    _formatear_hoja(writer, nombre_hoja)
+    hoja = writer.book[nombre_hoja]
+    _moneda_en_columna(hoja)
+    nota = _agregar_totales_ruta(hoja, ruta)
+    _preparar_ruta_para_imprimir(hoja, COLUMNAS_RUTA, len(tabla), nota)
+
+
+def exportar_ruta_repartidor_excel(ruta: dict) -> bytes:
+    """
+    Excel de la ruta de un repartidor, en el mismo orden que la pantalla.
+
+    Columnas: Parada | Municipio | Dirección | Destinatario | Teléfono | HBLs |
+    Bultos | Peso (Kg) | Estado | Km acumulados | Ubicación
+    """
     output = BytesIO()
-    nombre_hoja = f"Ruta {ruta['repartidor']}"[:31]
 
     with pd.ExcelWriter(output, engine="openpyxl") as writer:
-        tabla.to_excel(writer, sheet_name=nombre_hoja, index=False)
-        _formatear_hoja(writer, nombre_hoja)
-        hoja = writer.book[nombre_hoja]
-        _moneda_en_columna(hoja)
-        nota = _agregar_totales_ruta(hoja, ruta)
-        _preparar_ruta_para_imprimir(hoja, columnas, len(filas), nota)
+        _hoja_de_ruta(writer, ruta, _nombre_de_hoja(f"Ruta {ruta['repartidor']}"))
+
+    output.seek(0)
+    return output.getvalue()
+
+
+def exportar_rutas_repartidor_excel(rutas: list[dict]) -> bytes:
+    """
+    Excel con todas las provincias asignadas a un repartidor.
+
+    Una hoja por provincia, con el mismo formato que la ruta de una sola, y una
+    hoja "Resumen" delante con los totales de cada provincia y los de todas.
+    """
+    output = BytesIO()
+    resumen = []
+
+    with pd.ExcelWriter(output, engine="openpyxl") as writer:
+        for ruta in rutas:
+            _hoja_de_ruta(writer, ruta, _nombre_de_hoja(f"Ruta {ruta['provincia']}"))
+            resumen.append(
+                {
+                    "Provincia": ruta["provincia"],
+                    "Municipios": len(ruta.get("municipios") or []),
+                    "Paradas": ruta["total_paradas"],
+                    "HBLs": sum(len(p["hbls"]) for p in ruta["paradas"]),
+                    "Bultos": ruta["total_bultos"],
+                    "Peso (Kg)": ruta["total_peso"],
+                    "Total a pagar (USD)": ruta["total_importe"],
+                    "A pagar entregadas (USD)": ruta["importe_entregadas"],
+                }
+            )
+
+        nombre_resumen = "Resumen"
+        tabla = pd.DataFrame(resumen)
+        tabla.to_excel(writer, sheet_name=nombre_resumen, index=False)
+        _formatear_hoja(writer, nombre_resumen)
+        hoja = writer.book[nombre_resumen]
+        _moneda_en_columna(hoja, "Total a pagar (USD)")
+        _moneda_en_columna(hoja, "A pagar entregadas (USD)")
+
+        # Fila de totales, con el mismo verde de cierre de los demás pies.
+        fila = hoja.max_row + 2
+        hoja.cell(row=fila, column=1, value="TOTAL REPARTIDOR:").font = Font(
+            bold=True, color=TINTA_TOTAL
+        )
+        totales = [
+            (3, tabla["Paradas"].sum()),
+            (4, tabla["HBLs"].sum()),
+            (5, tabla["Bultos"].sum()),
+            (6, round(float(tabla["Peso (Kg)"].sum()), 1)),
+            (7, round(float(tabla["Total a pagar (USD)"].sum()), 2)),
+            (8, round(float(tabla["A pagar entregadas (USD)"].sum()), 2)),
+        ]
+        for columna, valor in totales:
+            celda = hoja.cell(row=fila, column=columna, value=valor)
+            celda.font = Font(bold=True, color=TINTA_TOTAL)
+            celda.fill = PatternFill("solid", fgColor=VERDE_TOTAL)
+            celda.alignment = Alignment(horizontal="left")
+
+        # El resumen va primero, para que se vea antes que las provincias.
+        writer.book.move_sheet(
+            nombre_resumen,
+            offset=-writer.book.sheetnames.index(nombre_resumen),
+        )
 
     output.seek(0)
     return output.getvalue()

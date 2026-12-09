@@ -2,28 +2,62 @@
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { KeyRound, Loader2, ArrowLeft, Eye, EyeOff, CheckCircle } from "lucide-react";
+import Cookies from "js-cookie";
+import {
+  Download,
+  KeyRound,
+  Loader2,
+  ArrowLeft,
+  Eye,
+  EyeOff,
+  CheckCircle,
+  Truck,
+} from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { api } from "@/lib/api";
+import { useManifiesto } from "@/contexts/ManifiestoContext";
+import { api, descargarMiRutaCompletaExcel } from "@/lib/api";
 import { toast } from "sonner";
 
 export default function PerfilPage() {
   const router = useRouter();
+  const { manifiestoId } = useManifiesto();
   const [username, setUsername] = useState("");
+  const [esRepartidor, setEsRepartidor] = useState(false);
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPass, setShowPass] = useState(false);
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
+  const [descargandoTodo, setDescargandoTodo] = useState(false);
 
   useEffect(() => {
     const u = localStorage.getItem("username");
     if (!u) router.push("/login");
     else setUsername(u);
+    setEsRepartidor(Cookies.get("role") === "repartidor");
   }, [router]);
+
+  const handleDescargarTodo = async () => {
+    if (!manifiestoId) return;
+    setDescargandoTodo(true);
+    try {
+      await descargarMiRutaCompletaExcel(manifiestoId);
+      toast.success("Excel de tus provincias descargado.");
+    } catch (err: unknown) {
+      // El error llega como blob, así que se mira el código, no el mensaje.
+      const estado = (err as { response?: { status?: number } }).response?.status;
+      toast.error(
+        estado === 404
+          ? "No tienes provincias asignadas en este manifiesto."
+          : "No se pudo descargar el Excel de tus provincias."
+      );
+    } finally {
+      setDescargandoTodo(false);
+    }
+  };
 
   const handleCambiarPassword = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -50,6 +84,41 @@ export default function PerfilPage() {
       <Link href="/" className="inline-flex items-center gap-2 text-slate-600 hover:text-primary mb-6">
         <ArrowLeft className="w-4 h-4" /> Volver al inicio
       </Link>
+
+      {esRepartidor && (
+        <div className="mb-6 bg-white rounded-2xl border border-slate-200 shadow-sm p-8">
+          <div className="flex items-center gap-3 mb-4 border-b border-slate-100 pb-4">
+            <div className="bg-primary/10 p-3 rounded-full">
+              <Truck className="w-6 h-6 text-primary" />
+            </div>
+            <div>
+              <h2 className="text-xl font-bold text-slate-900">Mis entregas</h2>
+              <p className="text-slate-500 text-sm">
+                Descarga en un solo Excel todos los HBL de las provincias y
+                municipios que tienes asignados.
+              </p>
+            </div>
+          </div>
+
+          <Button
+            onClick={handleDescargarTodo}
+            disabled={descargandoTodo || !manifiestoId}
+            className="flex items-center gap-2 bg-primary hover:bg-primary/90 !h-[42px]"
+          >
+            {descargandoTodo ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <Download className="w-4 h-4" />
+            )}
+            Descargar Excel de mis provincias
+          </Button>
+          {!manifiestoId && (
+            <p className="text-xs text-slate-500 mt-2">
+              Elige un manifiesto en el menú lateral para poder descargarlo.
+            </p>
+          )}
+        </div>
+      )}
 
       <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-8">
         <div className="flex items-center gap-3 mb-6 border-b border-slate-100 pb-4">

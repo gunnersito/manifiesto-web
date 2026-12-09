@@ -159,7 +159,7 @@ def test_el_excel_de_la_ruta_respeta_el_orden_de_la_pantalla():
     tabla = pd.read_excel(io.BytesIO(excel))
 
     assert list(tabla.columns) == [
-        "Parada", "Municipio", "Dirección", "Destinatario", "Teléfono", "HBLs",
+        "Parada", "HBLs", "Destinatario", "Dirección", "Municipio", "Teléfono",
         "Bultos", "Peso (Kg)", "Estado", "Tipo de parada", "Importe (USD)",
         "Km acumulados", "Ubicación",
     ]
@@ -230,8 +230,8 @@ def test_el_excel_de_todas_las_provincias_lleva_una_hoja_por_provincia():
     assert list(resumen["A pagar entregadas (USD)"]) == [10.0, 5.0]
 
     hoja = libro["Ruta LA HABANA"]
-    assert [c.value for c in hoja[1]][:3] == ["Parada", "Municipio", "Dirección"]
-    assert hoja["F2"].value == "B-1"
+    assert [c.value for c in hoja[1]][:3] == ["Parada", "HBLs", "Destinatario"]
+    assert hoja["B2"].value == "B-1"
 
     # Un nombre con caracteres que Excel no admite en una hoja no rompe el libro.
     raro = load_workbook(
@@ -393,12 +393,16 @@ def test_el_excel_de_la_ruta_lleva_todos_los_estados(monkeypatch):
         if isinstance(fila[0], int)
     ]
     assert [fila[0] for fila in filas] == [1, 2, 3]
-    assert [fila[8] for fila in filas] == [
+    # Se busca por el nombre de la columna: el orden de la hoja puede cambiar.
+    columnas = [celda.value for celda in hoja[1]]
+    assert [fila[columnas.index("Estado")] for fila in filas] == [
         "Entregada",
         "Pendiente",
         "Devuelto Almacén",
     ]
-    assert [fila[5] for fila in filas] == ["HBL-1", "HBL-2", "HBL-3"]
+    assert [fila[columnas.index("HBLs")] for fila in filas] == [
+        "HBL-1", "HBL-2", "HBL-3",
+    ]
 
 
 def test_la_base_del_repartidor_manda_sobre_la_cabecera():

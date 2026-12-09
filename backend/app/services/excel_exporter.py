@@ -609,8 +609,8 @@ def _preparar_ruta_para_imprimir(hoja, columnas: list, filas: int, nota: int) ->
 
 # Columnas de la hoja de ruta, en el mismo orden en que se imprimen.
 COLUMNAS_RUTA = [
-    "Parada", "Municipio", "Dirección", "Destinatario", "Teléfono",
-    "HBLs", "Bultos", "Peso (Kg)", "Estado", "Tipo de parada",
+    "Parada", "HBLs", "Destinatario", "Dirección", "Municipio", "Teléfono",
+    "Bultos", "Peso (Kg)", "Estado", "Tipo de parada",
     "Importe (USD)", "Km acumulados", "Ubicación",
 ]
 
@@ -676,8 +676,9 @@ def exportar_ruta_repartidor_excel(ruta: dict) -> bytes:
     """
     Excel de la ruta de un repartidor, en el mismo orden que la pantalla.
 
-    Columnas: Parada | Municipio | Dirección | Destinatario | Teléfono | HBLs |
-    Bultos | Peso (Kg) | Estado | Km acumulados | Ubicación
+    Columnas: Parada | HBLs | Destinatario | Dirección | Municipio |
+    Teléfono | Bultos | Peso (Kg) | Estado | Tipo de parada | Importe (USD) |
+    Km acumulados | Ubicación
     """
     output = BytesIO()
 

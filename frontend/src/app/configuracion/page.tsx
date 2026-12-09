@@ -551,6 +551,8 @@ export default function ConfiguracionPage() {
         isOpen={creandoUsuario}
         onClose={() => setCreandoUsuario(false)}
         title="Nuevo usuario"
+        description="Crea una cuenta y elige a qué repartidor pertenece."
+        icon={<UserPlus className="w-4 h-4" />}
       >
         <form onSubmit={handleCrearUsuario} className="space-y-4">
           <div>
@@ -660,11 +662,11 @@ export default function ConfiguracionPage() {
             </div>
           )}
 
-          <div className="flex justify-end gap-2 pt-4">
+          <div className="-mx-6 -mb-5 mt-2 flex justify-end gap-2 border-t border-slate-200 bg-slate-50 px-6 py-4">
             <Button type="button" variant="outline" onClick={() => setCreandoUsuario(false)} className="!h-[42px]">
               Cancelar
             </Button>
-            <Button type="submit" disabled={creando} className="bg-primary hover:bg-primary/90 !h-[42px]">
+            <Button type="submit" disabled={creando} className="bg-primary hover:bg-primary/90 !h-[42px] px-5">
               {creando ? <Loader2 className="w-4 h-4 animate-spin" /> : "Crear usuario"}
             </Button>
           </div>
@@ -676,6 +678,8 @@ export default function ConfiguracionPage() {
         isOpen={usuarioEditando !== null}
         onClose={() => setUsuarioEditando(null)}
         title={`Editar a ${usuarioEditando?.username ?? ""}`}
+        description="Cambia la contraseña, el rol o el repartidor de la cuenta."
+        icon={<Edit2 className="w-4 h-4" />}
       >
         <form onSubmit={handleActualizarUsuario} className="space-y-4">
           <div>
@@ -773,11 +777,11 @@ export default function ConfiguracionPage() {
             </div>
           )}
 
-          <div className="flex justify-end gap-2 pt-4">
+          <div className="-mx-6 -mb-5 mt-2 flex justify-end gap-2 border-t border-slate-200 bg-slate-50 px-6 py-4">
             <Button type="button" variant="outline" onClick={() => setUsuarioEditando(null)} className="!h-[42px]">
               Cancelar
             </Button>
-            <Button type="submit" disabled={guardandoEdit} className="bg-primary hover:bg-primary/90 !h-[42px]">
+            <Button type="submit" disabled={guardandoEdit} className="bg-primary hover:bg-primary/90 !h-[42px] px-5">
               {guardandoEdit ? <Loader2 className="w-4 h-4 animate-spin" /> : "Guardar cambios"}
             </Button>
           </div>
@@ -788,21 +792,26 @@ export default function ConfiguracionPage() {
       <Modal
           isOpen={usuarioAEliminar !== null}
           onClose={() => setUsuarioAEliminar(null)}
-          title="Confirmar eliminación"
+          title="Eliminar usuario"
+          description="Esta acción no se puede deshacer."
+          icon={<Trash2 className="w-4 h-4" />}
       >
-        <p className="text-slate-600 mb-6">
-          ¿Estás seguro de que quieres eliminar al usuario <b>{usuarioAEliminar}</b>? Esta acción no se puede deshacer.
+        <p className="text-sm text-slate-600">
+          ¿Seguro que quieres eliminar la cuenta <b className="text-slate-900">{usuarioAEliminar}</b>?
+          Si es una cuenta de reparto, pierde el acceso a su ruta.
         </p>
-        <div className="flex justify-end gap-3">
-          <button
+        <div className="-mx-6 -mb-5 mt-5 flex justify-end gap-2 border-t border-slate-200 bg-slate-50 px-6 py-4">
+          <Button
+              type="button"
+              variant="outline"
               onClick={() => setUsuarioAEliminar(null)}
-              className="px-4 py-2 text-slate-700 font-medium hover:bg-slate-100 rounded-lg transition-colors"
+              className="!h-[42px]"
           >
             Cancelar
-          </button>
+          </Button>
           <button
               onClick={handleEliminar}
-              className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white font-medium rounded-lg transition-colors"
+              className="h-[42px] rounded-lg bg-red-600 px-5 font-medium text-white transition-colors hover:bg-red-700"
           >
             Eliminar
           </button>

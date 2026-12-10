@@ -51,6 +51,7 @@ from app.core.database import (
     repartidor_de_usuario,
 )
 from app.services.estados_service import enriquecer_df_con_estados
+from app.services.paradas_service import ordenar_provincias
 from app.services.excel_exporter import (
     exportar_ruta_repartidor_excel,
     exportar_rutas_repartidor_excel,
@@ -379,9 +380,13 @@ def mis_provincias(
 ):
     """Provincias y totales que tiene asignados la cuenta que pregunta."""
     nombre = user["repartidor"]
+    # De oeste a este, igual que en el resto de la app: la consulta a la base
+    # trae las provincias por nombre.
     provincias = [
         _resumen_de_provincia(manifiesto_id, nombre, provincia)
-        for provincia in provincias_de_repartidor(manifiesto_id, nombre)
+        for provincia in ordenar_provincias(
+            provincias_de_repartidor(manifiesto_id, nombre)
+        )
     ]
     return {
         "repartidor": nombre,
@@ -419,7 +424,9 @@ def mi_ruta_completa_excel(
     nombre = user["repartidor"]
     rutas = [
         _ruta_calculada(manifiesto_id, nombre, provincia, False)
-        for provincia in provincias_de_repartidor(manifiesto_id, nombre)
+        for provincia in ordenar_provincias(
+            provincias_de_repartidor(manifiesto_id, nombre)
+        )
     ]
     if not rutas:
         raise HTTPException(

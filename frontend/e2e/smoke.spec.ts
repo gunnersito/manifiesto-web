@@ -68,9 +68,12 @@ test("el invitado consulta los registros y no cambia estados", async ({ page }) 
   await page.getByRole("button", { name: "Entrar" }).click();
   await expect(page).toHaveURL(/\/manifiestos$/);
 
-  // Registros: el estado se lee, no se cambia.
+  // Registros: ve las filas (la lista no es una tabla) y el estado se lee,
+  // no se cambia.
   await page.goto("/registros");
-  await expect(page.getByRole("cell", { name: "E2E-A01" })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Ver historial de E2E-A01" })
+  ).toBeVisible();
   await expect(page.locator('select[aria-label^="Estado del HBL"]')).toHaveCount(0);
 
   // Provincias: sin el selector ni el botón de marcar la parada entera.

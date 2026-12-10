@@ -532,12 +532,17 @@ function DetalleProvincia({ provincia, manifiestoId, metadata, busquedaInicial =
             <TarjetaMetrica variante="plana" etiqueta="HBLs" valor={paradas.total_hbls} />
             <TarjetaMetrica variante="plana" etiqueta="Paradas" valor={paradas.total_paradas} />
             <TarjetaMetrica variante="plana" etiqueta="Bultos" valor={paradas.paradas.reduce((s, p) => s + p.Bultos, 0)} />
-            <TarjetaMetrica variante="plana" etiqueta="Total a pagar" valor={usd(paradas.total_importe)} />
-            <TarjetaMetrica
-              variante="plana"
-              etiqueta="A pagar entregadas"
-              valor={usd(paradas.importe_entregadas)}
-            />
+            {/* Los importes salen de las tarifas, que son del admin. */}
+            {esAdmin && (
+              <>
+                <TarjetaMetrica variante="plana" etiqueta="Total a pagar" valor={usd(paradas.total_importe)} />
+                <TarjetaMetrica
+                  variante="plana"
+                  etiqueta="A pagar entregadas"
+                  valor={usd(paradas.importe_entregadas)}
+                />
+              </>
+            )}
           </div>
         </div>
 

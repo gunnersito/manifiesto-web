@@ -85,6 +85,10 @@ test("el invitado consulta los registros y no cambia estados", async ({ page }) 
   await expect(
     page.getByRole("button", { name: /Marcar toda la parada como Entregada/ })
   ).toHaveCount(0);
+
+  // El pago sale de las tarifas del admin: el invitado no lo ve.
+  await expect(page.getByText("Total a pagar")).toHaveCount(0);
+  await expect(page.getByText("A pagar entregadas")).toHaveCount(0);
 });
 
 // La exportación descarga un binario a través del proxy /api: si la cookie no

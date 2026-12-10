@@ -260,17 +260,20 @@ def _df_exportacion(manifiesto_id: int) -> pd.DataFrame:
     df = _df_desde_hbls(filas)
     return marcar_paradas(enriquecer_df_con_estados(df))
 
-@router.post(
-    "/exportar-por-id/{manifiesto_id}/{provincia}",
-    dependencies=[Depends(verificar_admin_o_guest)],
-)
-async def exportar_provincia_por_id(manifiesto_id: int, provincia: str):
+@router.post("/exportar-por-id/{manifiesto_id}/{provincia}")
+async def exportar_provincia_por_id(
+    manifiesto_id: int,
+    provincia: str,
+    payload: dict = Depends(verificar_admin_o_guest),
+):
     df = _df_exportacion(manifiesto_id)
 
     df_prov = df[df[COL_PROVINCIA] == provincia]
     if len(df_prov) == 0: raise HTTPException(status_code=404, detail="Provincia no encontrada")
 
-    excel_bytes = exportar_provincia_excel(df_prov, obtener_tarifas())
+    excel_bytes = exportar_provincia_excel(
+        df_prov, obtener_tarifas(), con_importes=payload.get("role") == "admin"
+    )
     meta = obtener_manifiesto(manifiesto_id)
     nombre_base = meta["nombre_archivo"].replace(".xlsx", "").replace(".xls", "") if meta else str(manifiesto_id)
     return Response(content=excel_bytes, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", headers={"Content-Disposition": f'attachment; filename="manifiesto_{provincia}_{nombre_base}.xlsx"'})
@@ -305,15 +308,20 @@ async def exportar_municipios_por_id(manifiesto_id: int, provincia: str):
     nombre_base = meta["nombre_archivo"].replace(".xlsx", "").replace(".xls", "") if meta else str(manifiesto_id)
     return Response(content=excel_bytes, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", headers={"Content-Disposition": f'attachment; filename="manifiesto_{provincia}_municipios_{nombre_base}.xlsx"'})
 
-@router.post(
-    "/exportar-todas-por-id/{manifiesto_id}",
-    dependencies=[Depends(verificar_admin_o_guest)],
-)
-async def exportar_todas_por_id(manifiesto_id: int):
+@router.post("/exportar-todas-por-id/{manifiesto_id}")
+async def exportar_todas_por_id(
+    manifiesto_id: int,
+    payload: dict = Depends(verificar_admin_o_guest),
+):
     df = _df_exportacion(manifiesto_id)
 
     provincias = ordenar_provincias(df[COL_PROVINCIA].dropna().unique().tolist())
-    excel_bytes = exportar_todas_provincias_excel(df, provincias, obtener_tarifas())
+    excel_bytes = exportar_todas_provincias_excel(
+        df,
+        provincias,
+        obtener_tarifas(),
+        con_importes=payload.get("role") == "admin",
+    )
     meta = obtener_manifiesto(manifiesto_id)
     nombre_base = meta["nombre_archivo"].replace(".xlsx", "").replace(".xls", "") if meta else str(manifiesto_id)
     return Response(content=excel_bytes, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", headers={"Content-Disposition": f'attachment; filename="manifiesto_todas_provincias_{nombre_base}.xlsx"'})
@@ -488,6 +496,7 @@ async def obtener_provincia_por_id(
     busqueda: str = Form(""),
     estado: str = Form(""),
     ubicacion: str = Form(""),
+    payload: dict = Depends(verificar_lector),
 ):
     # Se usan las filas que ya guardó la carga del manifiesto: son las mismas que
     # hay en el Excel de Storage, así que el resumen coincide con él sin
@@ -500,31 +509,38 @@ async def obtener_provincia_por_id(
 
     df_filtrado = filtrar_hbls(df_prov, busqueda=busqueda, estado=estado, ubicacion=ubicacion)
 
+    # Los importes salen de las tarifas, que son del admin. El invitado ve las
+    # paradas y sus totales, sin precios ni tipo de parada.
+    es_admin = payload.get("role") == "admin"
+
     if len(df_filtrado) > 0:
         df_filtrado = marcar_paradas(df_filtrado)
         resumen = resumen_paradas(df_filtrado)
         total_paradas = int(df_filtrado["Paradas"].sum())
-        resumen = resumen_con_tarifas(resumen, provincia)
-        importes = totales_de_resumen(resumen)
+        if es_admin:
+            resumen = resumen_con_tarifas(resumen, provincia)
+            importes = totales_de_resumen(resumen)
     else:
         resumen = pd.DataFrame(columns=["Parada", "Destinatario", "Dirección", "Municipio", "Cant HBLs", "Bultos", "Peso (Kg)"])
         total_paradas = 0
-        importes = {
-            "total_importe": 0,
-            "paradas_entregadas": 0,
-            "importe_entregadas": 0,
-        }
+        importes = {"total_importe": 0, "paradas_entregadas": 0, "importe_entregadas": 0}
 
-    return {
+    respuesta = {
         "provincia": provincia,
         "total_paradas": total_paradas,
         "total_hbls": len(df_filtrado),
         "total_hbls_sin_filtro": len(df_prov),
-        "total_importe": importes["total_importe"],
-        "paradas_entregadas": importes["paradas_entregadas"],
-        "importe_entregadas": importes["importe_entregadas"],
         "paradas": resumen.fillna("").to_dict(orient="records"),
     }
+    if es_admin:
+        respuesta.update(
+            {
+                "total_importe": importes["total_importe"],
+                "paradas_entregadas": importes["paradas_entregadas"],
+                "importe_entregadas": importes["importe_entregadas"],
+            }
+        )
+    return respuesta
 
 # ============================================================
 # COMPARAR MANIFIESTOS

@@ -158,12 +158,17 @@ def _moneda_en_columna(ws, nombre="Importe (USD)"):
 # EXPORTAR PROVINCIA (manifiesto completo)
 # ============================================================
 def exportar_provincia_excel(
-    df_prov: pd.DataFrame, tarifas: dict | None = None
+    df_prov: pd.DataFrame,
+    tarifas: dict | None = None,
+    con_importes: bool = True,
 ) -> bytes:
     """
     Genera un Excel con el detalle de la provincia + hoja de Paradas + totales.
     Retorna los bytes del archivo. La hoja de Paradas lleva el tipo de cada
     parada y su importe, y el pie el total a pagar.
+
+    Con `con_importes=False` (el invitado) no se añaden precios ni totales a
+    pagar: las tarifas son del admin.
     """
     output = BytesIO()
     detalle = preparar_salida(df_prov).reset_index(drop=True)
@@ -174,8 +179,11 @@ def exportar_provincia_excel(
     provincia = str(df_prov[COL_PROVINCIA].iloc[0])
     nombre_detalle = provincia[:31]
     nombre_resumen = "Paradas"
-    resumen = resumen_con_tarifas(resumen_paradas(df_prov), provincia, tarifas)
-    importes = totales_de_resumen(resumen)
+    resumen = resumen_paradas(df_prov)
+    importes = None
+    if con_importes:
+        resumen = resumen_con_tarifas(resumen, provincia, tarifas)
+        importes = totales_de_resumen(resumen)
 
     with pd.ExcelWriter(output, engine="openpyxl") as writer:
         # --- Hoja 1: Detalle ---
@@ -262,11 +270,17 @@ def exportar_hoja_ruta_excel(
 # EXPORTAR TODAS LAS PROVINCIAS (Excel masivo)
 # ============================================================
 def exportar_todas_provincias_excel(
-    df: pd.DataFrame, provincias: list, tarifas: dict | None = None
+    df: pd.DataFrame,
+    provincias: list,
+    tarifas: dict | None = None,
+    con_importes: bool = True,
 ) -> bytes:
     """
     Genera un Excel con una hoja por provincia + hoja Resumen General, con el
     total a pagar de cada provincia y el del manifiesto.
+
+    Con `con_importes=False` (el invitado) las hojas no llevan precios ni
+    totales a pagar: las tarifas son del admin.
     """
     output = BytesIO()
     resumen_general = []
@@ -280,8 +294,12 @@ def exportar_todas_provincias_excel(
             detalle = preparar_salida(df_p).reset_index(drop=True)
             total_p = int(df_p[COL_PARADAS].sum())
             total_b = int(df_p[COL_BULTOS].sum())
-            importes = totales_de_resumen(
-                resumen_con_tarifas(resumen_paradas(df_p), str(prov), tarifas)
+            importes = (
+                totales_de_resumen(
+                    resumen_con_tarifas(resumen_paradas(df_p), str(prov), tarifas)
+                )
+                if con_importes
+                else None
             )
 
             nombre_hoja = str(prov)[:31]
@@ -291,14 +309,18 @@ def exportar_todas_provincias_excel(
                 writer.book[nombre_hoja], total_p, total_b, importes
             )
 
-            resumen_general.append({
+            fila_resumen = {
                 "Provincia": prov,
                 "Total HBLs": len(df_p),
                 "Total Bultos": total_b,
                 "Total Paradas": total_p,
-                "Total a pagar (USD)": importes["total_importe"],
-                "A pagar entregadas (USD)": importes["importe_entregadas"],
-            })
+            }
+            if importes:
+                fila_resumen["Total a pagar (USD)"] = importes["total_importe"]
+                fila_resumen["A pagar entregadas (USD)"] = importes[
+                    "importe_entregadas"
+                ]
+            resumen_general.append(fila_resumen)
 
         # Hoja Resumen General al final
         df_resumen = pd.DataFrame(resumen_general)
@@ -315,9 +337,12 @@ def exportar_todas_provincias_excel(
                 (2, df_resumen["Total HBLs"].sum()),
                 (3, df_resumen["Total Bultos"].sum()),
                 (4, df_resumen["Total Paradas"].sum()),
-                (5, round(df_resumen["Total a pagar (USD)"].sum(), 2)),
-                (6, round(df_resumen["A pagar entregadas (USD)"].sum(), 2)),
             ]
+            if "Total a pagar (USD)" in df_resumen.columns:
+                totales += [
+                    (5, round(df_resumen["Total a pagar (USD)"].sum(), 2)),
+                    (6, round(df_resumen["A pagar entregadas (USD)"].sum(), 2)),
+                ]
             for columna, valor in totales:
                 celda = hoja_resumen.cell(row=fila_total, column=columna, value=valor)
                 celda.font = Font(bold=True, color=TINTA_TOTAL)

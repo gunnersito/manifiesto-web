@@ -1235,6 +1235,85 @@ def test_solo_el_admin_cambia_el_estado(cliente):
     assert _historial(cliente, HBL_ESTADO_INVITADO) == []
 
 
+def test_el_invitado_no_ve_los_importes_de_la_provincia(cliente):
+    # El importe de las paradas sale de las tarifas, que son del admin. El
+    # invitado ve las paradas y sus totales, sin precios ni tipo de parada.
+    _login(cliente, *ADMIN)
+    manifiesto_id = _crear_manifiesto_con_paradas()
+    url = f"/api/manifiestos/{manifiesto_id}/provincia/PROVINCIA-PRUEBA"
+
+    como_admin = cliente.post(url)
+    assert como_admin.status_code == 200, como_admin.text
+    datos_admin = como_admin.json()
+    assert datos_admin["total_importe"] >= 0
+    assert datos_admin["paradas"]
+    assert "Importe (USD)" in datos_admin["paradas"][0]
+
+    _crear_guest(cliente)
+    try:
+        _login(cliente, USUARIO_GUEST_ACCESO, CLAVE_PRUEBA)
+        como_guest = cliente.post(url)
+        assert como_guest.status_code == 200, como_guest.text
+        datos_guest = como_guest.json()
+
+        for campo in ("total_importe", "importe_entregadas", "paradas_entregadas"):
+            assert campo not in datos_guest, campo
+        for parada in datos_guest["paradas"]:
+            assert "Importe (USD)" not in parada
+            assert "Tipo de parada" not in parada
+
+        # Los totales de carga son los mismos que ve el admin.
+        assert datos_guest["total_paradas"] == datos_admin["total_paradas"]
+        assert datos_guest["total_hbls"] == datos_admin["total_hbls"]
+    finally:
+        _borrar_guest(cliente)
+
+
+def test_el_invitado_baja_el_excel_sin_importes(cliente):
+    # El invitado descarga el manifiesto entero, pero sin el pago: las tarifas
+    # son del admin. El admin sigue recibiendo la hoja con importes.
+    _login(cliente, *ADMIN)
+    manifiesto_id = _crear_manifiesto_con_paradas()
+    url_provincia = f"/api/manifiestos/exportar-por-id/{manifiesto_id}/PROVINCIA-PRUEBA"
+    url_todas = f"/api/manifiestos/exportar-todas-por-id/{manifiesto_id}"
+
+    de_admin = cliente.post(url_provincia)
+    assert de_admin.status_code == 200, de_admin.text
+    hoja_admin = load_workbook(BytesIO(de_admin.content))["Paradas"]
+    assert "Importe (USD)" in [c.value for c in hoja_admin[1]]
+    todas_admin = cliente.post(url_todas)
+    resumen_admin = pd.read_excel(BytesIO(todas_admin.content), sheet_name="Resumen General")
+    assert "Total a pagar (USD)" in resumen_admin.columns
+
+    _crear_guest(cliente)
+    try:
+        _login(cliente, USUARIO_GUEST_ACCESO, CLAVE_PRUEBA)
+
+        de_invitado = cliente.post(url_provincia)
+        assert de_invitado.status_code == 200, de_invitado.text
+        hoja = load_workbook(BytesIO(de_invitado.content))["Paradas"]
+        assert "Importe (USD)" not in [c.value for c in hoja[1]]
+
+        # Las filas del detalle son las mismas: solo cambia lo que se paga.
+        detalle_invitado = pd.read_excel(
+            BytesIO(de_invitado.content), sheet_name="PROVINCIA-PRUEBA"
+        )
+        detalle_admin = pd.read_excel(
+            BytesIO(de_admin.content), sheet_name="PROVINCIA-PRUEBA"
+        )
+        assert list(detalle_invitado["HBL Número"][:3]) == list(
+            detalle_admin["HBL Número"][:3]
+        )
+
+        todas = cliente.post(url_todas)
+        assert todas.status_code == 200, todas.text
+        resumen = pd.read_excel(BytesIO(todas.content), sheet_name="Resumen General")
+        assert "Total a pagar (USD)" not in resumen.columns
+        assert "A pagar entregadas (USD)" not in resumen.columns
+    finally:
+        _borrar_guest(cliente)
+
+
 def _dependencias(depend):
     """Recorre el árbol de dependencias de una ruta y devuelve sus funciones."""
     for sub in depend.dependencies:

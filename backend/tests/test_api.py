@@ -589,6 +589,60 @@ def test_el_excel_completo_lo_bajan_admin_y_guest_y_no_el_reparto(cliente):
         assert respuesta.status_code == 403, url
 
 
+def test_las_pantallas_de_rutas_son_solo_del_admin(cliente):
+    # El resumen de una provincia, la lista de repartidores y la de bases de
+    # salida son datos del panel del admin. Ni el invitado ni el reparto los
+    # leen; el reparto tiene su propia ruta en /rutas/mios.
+    manifiesto_id, _, _ = _preparar_dos_repartidores(cliente)
+
+    rutas_admin = (
+        f"/api/rutas/{manifiesto_id}",
+        "/api/rutas/repartidores",
+        "/api/rutas/puntos-partida",
+    )
+
+    _login(cliente, *ADMIN)
+    for url in rutas_admin:
+        respuesta = cliente.get(url, params={"provincia": "PROVINCIA-PRUEBA"})
+        assert respuesta.status_code == 200, f"{url}: {respuesta.text}"
+
+    # Cuenta de invitado: la misma que usa el resto de pruebas de acceso.
+    cliente.delete(f"/api/usuarios/{USUARIO_GUEST_ACCESO}")
+    creado = cliente.post(
+        "/api/usuarios/",
+        json={
+            "username": USUARIO_GUEST_ACCESO,
+            "password": CLAVE_PRUEBA,
+            "role": "guest",
+        },
+    )
+    assert creado.status_code == 200, creado.text
+
+    try:
+        for usuario in (USUARIO_GUEST_ACCESO, USUARIO_MIO_A):
+            _login(cliente, usuario, CLAVE_PRUEBA)
+            for url in rutas_admin:
+                respuesta = cliente.get(
+                    url, params={"provincia": "PROVINCIA-PRUEBA"}
+                )
+                assert respuesta.status_code == 403, (
+                    f"{usuario} {url}: {respuesta.text}"
+                )
+
+        # El reparto sigue entrando a su ruta, que solo trae sus municipios.
+        propia = cliente.get(
+            "/api/rutas/mios", params={"manifiesto_id": manifiesto_id}
+        )
+        assert propia.status_code == 200, propia.text
+        assert [p["provincia"] for p in propia.json()["provincias"]] == [
+            "PROVINCIA-PRUEBA"
+        ]
+    finally:
+        # La cuenta la crea también otra prueba: se deja la base como estaba.
+        _login(cliente, *ADMIN)
+        cliente.delete(f"/api/usuarios/{USUARIO_GUEST_ACCESO}")
+
+
 def test_una_exportacion_rellena_los_extra_de_un_manifiesto_antiguo(cliente, monkeypatch):
     """Un manifiesto sin columnas extra las recibe del Excel una sola vez."""
     _login(cliente, *ADMIN)
@@ -1057,3 +1111,52 @@ def test_una_cuenta_de_reparto_no_ve_la_ruta_de_otra(cliente):
     assert cliente.get(
         "/api/rutas/mios", params={"manifiesto_id": manifiesto_id}
     ).status_code == 403
+
+
+def test_un_invitado_no_lee_la_ruta_ni_el_punto_de_salida(cliente):
+    # La ruta de un repartidor y su punto de salida son datos del panel del
+    # admin. El invitado los leía con su token y ya no: tampoco el reparto lee
+    # el punto de salida de otro.
+    manifiesto_id, nombre_a, _ = _preparar_dos_repartidores(cliente)
+    params = {
+        "provincia": "PROVINCIA-PRUEBA",
+        "repartidor": nombre_a,
+    }
+    urls = (
+        f"/api/rutas/{manifiesto_id}/salida",
+        f"/api/rutas/{manifiesto_id}/repartidor/{quote(nombre_a)}",
+        f"/api/rutas/{manifiesto_id}/repartidor/{quote(nombre_a)}/excel",
+    )
+
+    _login(cliente, *ADMIN)
+    for url in urls:
+        respuesta = cliente.get(url, params=params)
+        assert respuesta.status_code == 200, f"{url}: {respuesta.text}"
+
+    cliente.delete(f"/api/usuarios/{USUARIO_GUEST_ACCESO}")
+    creado = cliente.post(
+        "/api/usuarios/",
+        json={
+            "username": USUARIO_GUEST_ACCESO,
+            "password": CLAVE_PRUEBA,
+            "role": "guest",
+        },
+    )
+    assert creado.status_code == 200, creado.text
+
+    try:
+        _login(cliente, USUARIO_GUEST_ACCESO, CLAVE_PRUEBA)
+        for url in urls:
+            respuesta = cliente.get(url, params=params)
+            assert respuesta.status_code == 403, f"invitado {url}: {respuesta.text}"
+
+        # El reparto consulta su ruta, pero no el punto de salida de otro.
+        _login(cliente, USUARIO_MIO_A, CLAVE_PRUEBA)
+        salida = cliente.get(
+            f"/api/rutas/{manifiesto_id}/salida", params=params
+        )
+        assert salida.status_code == 403, salida.text
+    finally:
+        # La cuenta la crea también otra prueba: se deja la base como estaba.
+        _login(cliente, *ADMIN)
+        cliente.delete(f"/api/usuarios/{USUARIO_GUEST_ACCESO}")

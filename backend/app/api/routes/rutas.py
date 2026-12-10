@@ -228,9 +228,9 @@ def _coordenadas_de_origen(provincia: str, guardadas: dict):
 # ============================================================
 # REPARTIDORES
 # ============================================================
-@router.get("/repartidores")
+@router.get("/repartidores", dependencies=[Depends(verificar_admin)])
 def obtener_repartidores():
-    """Repartidores dados de alta."""
+    """Repartidores dados de alta. Es el panel de trabajo del admin."""
     return {"repartidores": listar_repartidores()}
 
 
@@ -286,9 +286,9 @@ def asignar_todos_los_municipios(datos: AsignacionMultiple):
 # ============================================================
 # PUNTOS DE PARTIDA (BASES DE SALIDA)
 # ============================================================
-@router.get("/puntos-partida")
+@router.get("/puntos-partida", dependencies=[Depends(verificar_admin)])
 def obtener_puntos_partida():
-    """Bases de salida reutilizables entre manifiestos."""
+    """Bases de salida reutilizables entre manifiestos. Solo del admin."""
     return {"puntos": listar_puntos_partida()}
 
 
@@ -474,10 +474,13 @@ def mi_ruta_de_provincia_excel(
 # ============================================================
 # RESUMEN DE LA PROVINCIA
 # ============================================================
-@router.get("/{manifiesto_id}")
+@router.get("/{manifiesto_id}", dependencies=[Depends(verificar_admin)])
 def resumen_de_rutas(manifiesto_id: int, provincia: str = Query(...)):
     """
     Municipios de la provincia con su repartidor y el estado de las coordenadas.
+
+    Solo del admin: el reparto consulta su ruta en /rutas/mios, filtrada por sus
+    municipios asignados.
     """
     paradas = _paradas_de_provincia(manifiesto_id, provincia)
     asignaciones = obtener_asignaciones(manifiesto_id, provincia)
@@ -563,13 +566,13 @@ def resumen_de_rutas(manifiesto_id: int, provincia: str = Query(...)):
     }
 
 
-@router.get("/{manifiesto_id}/salida")
+@router.get("/{manifiesto_id}/salida", dependencies=[Depends(verificar_admin)])
 def salida_de_ruta(
     manifiesto_id: int,
     provincia: str = Query(...),
     repartidor: str = Query(...),
 ):
-    """Punto desde el que arranca la ruta del repartidor."""
+    """Punto desde el que arranca la ruta del repartidor. Solo del admin."""
     guardadas = obtener_geocodificaciones([clave_origen(provincia)])
     origen = resolver_origen(
         obtener_salida(manifiesto_id, provincia, repartidor),
@@ -693,14 +696,18 @@ def _nombre_de_archivo(nombre: str, provincia: str) -> str:
 
 def _exigir_ruta_propia(payload: dict, nombre: str) -> None:
     """
-    Una cuenta de reparto solo puede consultar su propia ruta.
+    Solo el admin y el propio repartidor consultan una ruta.
 
-    Admin y guest se quedan como estaban: la pantalla de Rutas trabaja con
-    cualquier repartidor del manifiesto.
+    El admin trabaja con cualquier repartidor del manifiesto. El invitado no
+    entra: su pantalla no es este panel, y el reparto tiene su ruta en
+    /rutas/mios.
     """
-    if payload.get("role") != "repartidor":
+    rol = payload.get("role")
+    if rol == "admin":
         return
-    propio = repartidor_de_usuario(payload.get("sub"))
+    propio = (
+        repartidor_de_usuario(payload.get("sub")) if rol == "repartidor" else None
+    )
     if not propio or propio != nombre:
         raise HTTPException(
             status_code=403, detail="Solo puedes consultar tu propia ruta"

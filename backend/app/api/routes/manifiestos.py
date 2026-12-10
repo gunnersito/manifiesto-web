@@ -198,12 +198,13 @@ def _cargar_manifiesto(
 # ENDPOINTS
 # ============================================================
 @router.post("/marcar-estados")
-async def marcar_estados(data: EstadosMasivos, payload: dict = Depends(verificar_lector)):
+async def marcar_estados(data: EstadosMasivos, payload: dict = Depends(verificar_admin)):
     cantidad = guardar_estados_masivo(data.hbls, data.estado, usuario=payload.get("sub"))
     return {"status": "success", "hbls_actualizados": cantidad, "estado": data.estado}
 
 @router.post("/estado")
-async def actualizar_estado(data: EstadoUpdate, payload: dict = Depends(verificar_lector)):
+async def actualizar_estado(data: EstadoUpdate, payload: dict = Depends(verificar_admin)):
+    """Cambia el estado de un HBL. Solo el admin: el invitado solo consulta."""
     if data.estado not in ESTADOS:
         raise HTTPException(status_code=400, detail=f"Estado inválido. Debe ser uno de: {ESTADOS}")
     # El usuario sale del token, no del cuerpo de la petición.
@@ -211,7 +212,8 @@ async def actualizar_estado(data: EstadoUpdate, payload: dict = Depends(verifica
     return {"status": "success", "hbl": data.hbl, "estado": data.estado}
 
 @router.post("/estados-masivos")
-async def actualizar_estados_masivos(data: EstadosMasivos, payload: dict = Depends(verificar_lector)):
+async def actualizar_estados_masivos(data: EstadosMasivos, payload: dict = Depends(verificar_admin)):
+    """Cambia el estado de varios HBLs. Solo el admin, igual que uno solo."""
     if data.estado not in ESTADOS:
         raise HTTPException(status_code=400, detail=f"Estado inválido. Debe ser uno de: {ESTADOS}")
     cantidad = guardar_estados_masivo(data.hbls, data.estado, usuario=payload.get("sub"))

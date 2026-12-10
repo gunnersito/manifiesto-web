@@ -47,6 +47,7 @@ HBL_MASIVO_A = "PRUEBA-HISTORIAL-MASIVO-A"
 HBL_MASIVO_B = "PRUEBA-HISTORIAL-MASIVO-B"
 HBL_ENRIQUECIDO = "PRUEBA-HISTORIAL-ENRIQUECIDO"
 HBL_INVITADO = "PRUEBA-HISTORIAL-INVITADO"
+HBL_ESTADO_INVITADO = "PRUEBA-ESTADO-INVITADO"
 USUARIO_PRUEBA = "prueba_historial"
 CLAVE_PRUEBA = "clave-solo-para-pruebas"
 
@@ -86,6 +87,7 @@ def _borrar_datos_de_prueba():
         HBL_MASIVO_B,
         HBL_ENRIQUECIDO,
         HBL_INVITADO,
+        HBL_ESTADO_INVITADO,
     ]
     usuarios = [
         USUARIO_PRUEBA,
@@ -203,24 +205,15 @@ def test_lista_con_cookie_invalida(cliente):
 def test_el_historial_guarda_el_usuario_del_token(cliente):
     """El usuario sale del token: un 'usuario' en el cuerpo no lo suplanta."""
     _login(cliente, *ADMIN)
-    creado = cliente.post(
-        "/api/usuarios/",
-        json={"username": USUARIO_PRUEBA, "password": CLAVE_PRUEBA, "role": "guest"},
-    )
-    assert creado.status_code == 200, creado.text
-
-    _login(cliente, USUARIO_PRUEBA, CLAVE_PRUEBA)
     respuesta = cliente.post(
         "/api/manifiestos/estado",
         json={"hbl": HBL_USUARIO, "estado": "Despachada", "usuario": "suplantado"},
     )
     assert respuesta.status_code == 200, respuesta.text
 
-    # El invitado no recibe el usuario: la prueba lee el historial como admin.
-    _login(cliente, *ADMIN)
     historial = _historial(cliente, HBL_USUARIO)
     assert len(historial) == 1
-    assert historial[0]["usuario"] == USUARIO_PRUEBA
+    assert historial[0]["usuario"] == ADMIN[0]
     assert historial[0]["estado"] == "Despachada"
     assert historial[0]["fecha_hora"]
 
@@ -1232,3 +1225,41 @@ def test_el_invitado_ve_el_estado_pero_no_quien_lo_cambio(cliente):
         # La cuenta la crea también otra prueba: se deja la base como estaba.
         _login(cliente, *ADMIN)
         cliente.delete(f"/api/usuarios/{USUARIO_GUEST_ACCESO}")
+
+
+def test_solo_el_admin_cambia_el_estado(cliente):
+    # El invitado consulta los registros, pero cambiar el estado es del admin.
+    # Se prueban el cambio de uno y el masivo, que hacen lo mismo.
+    _login(cliente, *ADMIN)
+    cliente.delete(f"/api/usuarios/{USUARIO_GUEST_ACCESO}")
+    creado = cliente.post(
+        "/api/usuarios/",
+        json={
+            "username": USUARIO_GUEST_ACCESO,
+            "password": CLAVE_PRUEBA,
+            "role": "guest",
+        },
+    )
+    assert creado.status_code == 200, creado.text
+
+    try:
+        _login(cliente, USUARIO_GUEST_ACCESO, CLAVE_PRUEBA)
+        for url, cuerpo in (
+            (
+                "/api/manifiestos/estado",
+                {"hbl": HBL_ESTADO_INVITADO, "estado": "Entregada"},
+            ),
+            (
+                "/api/manifiestos/estados-masivos",
+                {"hbls": [HBL_ESTADO_INVITADO], "estado": "Entregada"},
+            ),
+        ):
+            respuesta = cliente.post(url, json=cuerpo)
+            assert respuesta.status_code == 403, f"invitado {url}: {respuesta.text}"
+    finally:
+        # La cuenta la crea también otra prueba: se deja la base como estaba.
+        _login(cliente, *ADMIN)
+        cliente.delete(f"/api/usuarios/{USUARIO_GUEST_ACCESO}")
+
+    # El invitado no dejó ningún cambio en el historial.
+    assert _historial(cliente, HBL_ESTADO_INVITADO) == []

@@ -613,6 +613,10 @@ function ParadaCard({ parada, manifiestoId, provincia, onUpdate }: { parada: Par
   const [marcandoTodas, setMarcandoTodas] = useState(false);
   const [confirmarTodas, setConfirmarTodas] = useState(false);
 
+  // Solo el admin cambia estados; el invitado solo consulta las paradas.
+  const [esAdmin, setEsAdmin] = useState(false);
+  useEffect(() => setEsAdmin(localStorage.getItem("role") === "admin"), []);
+
   const toggleExpand = async () => {
     if (expanded) { setExpanded(false); return; }
     setExpanded(true);
@@ -676,11 +680,13 @@ function ParadaCard({ parada, manifiestoId, provincia, onUpdate }: { parada: Par
           {loading && <div className="flex items-center gap-2 text-primary text-sm"><Loader2 className="w-4 h-4 animate-spin" /> Cargando HBLs...</div>}
           {!loading && hbls && (
             <>
-              <div className="mb-3 flex justify-end">
-                <button onClick={() => setConfirmarTodas(true)} disabled={marcandoTodas} className="inline-flex items-center gap-2 bg-green-600 hover:bg-green-700 disabled:bg-slate-300 text-white text-xs font-medium px-3 py-1.5 rounded-md transition-colors">
-                  {marcandoTodas ? <><Loader2 className="w-3.5 h-3.5 animate-spin" /> Marcando...</> : <><CheckCircle className="w-3.5 h-3.5" /> Marcar toda la parada como Entregada</>}
-                </button>
-              </div>
+              {esAdmin && (
+                <div className="mb-3 flex justify-end">
+                  <button onClick={() => setConfirmarTodas(true)} disabled={marcandoTodas} className="inline-flex items-center gap-2 bg-green-600 hover:bg-green-700 disabled:bg-slate-300 text-white text-xs font-medium px-3 py-1.5 rounded-md transition-colors">
+                    {marcandoTodas ? <><Loader2 className="w-3.5 h-3.5 animate-spin" /> Marcando...</> : <><CheckCircle className="w-3.5 h-3.5" /> Marcar toda la parada como Entregada</>}
+                  </button>
+                </div>
+              )}
               <div className="overflow-x-auto">
                 <table className="w-full text-sm table-fixed">
                   <thead>
@@ -746,6 +752,10 @@ function EstadoBadge({ estado, hbl, onChange }: { estado?: string, hbl: string, 
   const [valorActual, setValorActual] = useState(estado || "Pendiente");
   const [guardando, setGuardando] = useState(false);
 
+  // Solo el admin cambia el estado; el invitado lo ve como etiqueta.
+  const [esAdmin, setEsAdmin] = useState(false);
+  useEffect(() => setEsAdmin(localStorage.getItem("role") === "admin"), []);
+
   useEffect(() => { if (estado) setValorActual(estado); }, [estado]);
 
   const estados = ["Pendiente", "Despachada", "Devuelto Almacén", "Entregada"];
@@ -770,6 +780,14 @@ function EstadoBadge({ estado, hbl, onChange }: { estado?: string, hbl: string, 
       setValorActual(anterior);
     } finally { setGuardando(false); }
   };
+
+  if (!esAdmin) {
+    return (
+      <span className={`text-xs font-medium px-2 py-1 rounded-full border ${color}`}>
+        {valorActual}
+      </span>
+    );
+  }
 
   return (
     <div className="relative inline-flex items-center gap-1">

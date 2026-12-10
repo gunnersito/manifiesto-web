@@ -553,6 +553,10 @@ function FilaRegistro({ hbl }: { hbl: HBLRegistro }) {
   const [estado, setEstado] = useState(hbl.estado);
   const [guardando, setGuardando] = useState(false);
 
+  // Solo el admin cambia el estado; el invitado lo ve como etiqueta.
+  const [esAdmin, setEsAdmin] = useState(false);
+  useEffect(() => setEsAdmin(localStorage.getItem("role") === "admin"), []);
+
   // Historial de cambios del HBL, que se pide al abrir el modal.
   const [historialAbierto, setHistorialAbierto] = useState(false);
   const [historial, setHistorial] = useState<CambioEstado[] | null>(null);
@@ -668,6 +672,7 @@ function FilaRegistro({ hbl }: { hbl: HBLRegistro }) {
         >
           <History className="w-3.5 h-3.5" />
         </button>
+        {esAdmin ? (
         <div className="relative w-full md:w-auto">
           {guardando && (
             <Loader2 className="w-3 h-3 animate-spin text-slate-400 absolute left-2 top-1/2 -translate-y-1/2" />
@@ -692,6 +697,13 @@ function FilaRegistro({ hbl }: { hbl: HBLRegistro }) {
             ))}
           </select>
         </div>
+        ) : (
+          <span
+            className={`text-[10px] font-medium px-2 py-1.5 rounded-full border ${colores[estado] || colores.Pendiente}`}
+          >
+            {estado}
+          </span>
+        )}
       </div>
 
       <Modal

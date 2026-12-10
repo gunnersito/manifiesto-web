@@ -117,14 +117,15 @@ export default function Sidebar() {
     esActiva(item.href)
   );
 
-  // Los invitados no ven "Subir" ni "Configuración", pero sí "Exportar":
-  // bajan el Excel completo del manifiesto. La cuenta de reparto solo tiene su
-  // ruta, su perfil y su Excel completo (filtrado por sus provincias).
+  // Los invitados no ven "Subir", "Rutas", "Mi ruta" ni "Configuración".
+  // Sí ven "Exportar": bajan el Excel completo del manifiesto. La cuenta de
+  // reparto solo tiene su ruta, su perfil y su Excel completo (filtrado por sus
+  // provincias).
   const puedeVer = (href: string) => {
     if (isAdmin) return true;
     if (esRepartidor)
       return href === "/mi-ruta" || href === "/perfil" || href === "/exportar";
-    return href !== "/" && href !== "/configuracion";
+    return !["/", "/configuracion", "/mi-ruta", "/rutas"].includes(href);
   };
 
   return (

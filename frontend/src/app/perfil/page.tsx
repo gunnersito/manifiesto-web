@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import Cookies from "js-cookie";
+import { rolActual } from "@/lib/rol";
 import {
   Download,
   FileSpreadsheet,
@@ -43,7 +43,7 @@ export default function PerfilPage() {
     const u = localStorage.getItem("username");
     if (!u) router.push("/login");
     else setUsername(u);
-    setEsRepartidor(Cookies.get("role") === "repartidor");
+    setEsRepartidor(rolActual() === "repartidor");
   }, [router]);
 
   const handleDescargarTodo = async () => {

@@ -3,6 +3,7 @@ import AutocompleteUbicacion from "@/components/AutocompleteUbicacion";
 import { Suspense, useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { rolActual } from "@/lib/rol";
 import {
   Upload,
   Search,
@@ -21,14 +22,19 @@ import {
 } from "lucide-react";
 import { useManifiesto } from "@/contexts/ManifiestoContext";
 import { ORDEN_PROVINCIAS } from "@/lib/provincias";
-import { obtenerTodosLosHBLs, actualizarEstado, obtenerHistorial, type HBLRegistro,
+import { obtenerTodosLosHBLs, obtenerHistorial, type HBLRegistro,
   type HBLsPaginaResponse, type CambioEstado,
 } from "@/lib/api";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
-
-const ESTADOS = ["Pendiente", "Despachada", "Devuelto Almacén", "Entregada"];
+import { PageHeader } from "@/components/ui/page-header";
+import {
+  EstadoBadge,
+  ESTADOS,
+  COLORES_ESTADO,
+} from "@/components/ui/estado-badge";
+import { kg } from "@/lib/formato";
 const OPCIONES_POR_PAGINA = [15, 25, 50, 100];
 const POR_PAGINA_DEFECTO = OPCIONES_POR_PAGINA[0];
 
@@ -304,14 +310,7 @@ function RegistrosContent() {
   return (
     <main className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 py-8 px-4">
       <div className="max-w-7xl mx-auto space-y-4">
-        {/* Header */}
-        <div>
-          <h1 className="flex items-center gap-2 text-2xl font-bold text-slate-900">
-            <List className="w-6 h-6 text-primary" />
-            Registros
-          </h1>
-          <p className="text-slate-600 text-sm mt-1">{subtitulo}</p>
-        </div>
+        <PageHeader icono={List} titulo="Registros" subtitulo={subtitulo} />
 
         {error && (
           <div className="p-4 bg-red-50 border border-red-200 rounded-lg flex items-start gap-3">
@@ -551,39 +550,16 @@ export default function RegistrosPage() {
 // ============================================================
 function FilaRegistro({ hbl }: { hbl: HBLRegistro }) {
   const [estado, setEstado] = useState(hbl.estado);
-  const [guardando, setGuardando] = useState(false);
 
   // Solo el admin cambia el estado; el invitado lo ve como etiqueta.
   const [esAdmin, setEsAdmin] = useState(false);
-  useEffect(() => setEsAdmin(localStorage.getItem("role") === "admin"), []);
+  useEffect(() => setEsAdmin(rolActual() === "admin"), []);
 
   // Historial de cambios del HBL, que se pide al abrir el modal.
   const [historialAbierto, setHistorialAbierto] = useState(false);
   const [historial, setHistorial] = useState<CambioEstado[] | null>(null);
   const [cargandoHistorial, setCargandoHistorial] = useState(false);
   const [errorHistorial, setErrorHistorial] = useState<string | null>(null);
-
-  const colores: Record<string, string> = {
-    Pendiente: "bg-slate-100 text-slate-700 border-slate-200",
-    Despachada: "bg-blue-100 text-blue-700 border-blue-200",
-    "Devuelto Almacén": "bg-red-100 text-red-700 border-red-200",
-    Entregada: "bg-green-100 text-green-700 border-green-200",
-  };
-
-  const cambiarEstado = async (nuevo: string) => {
-    if (nuevo === estado) return;
-    const anterior = estado;
-    setEstado(nuevo);
-    setGuardando(true);
-    try {
-      await actualizarEstado(hbl.hbl, nuevo);
-    } catch (err) {
-      console.error("Error al guardar estado:", err);
-      setEstado(anterior);
-    } finally {
-      setGuardando(false);
-    }
-  };
 
   const abrirHistorial = async () => {
     setHistorialAbierto(true);
@@ -609,7 +585,7 @@ function FilaRegistro({ hbl }: { hbl: HBLRegistro }) {
           {hbl.hbl}
         </div>
         <div className="text-[10px] text-slate-500 mt-0.5">
-          {hbl.bultos} bulto{hbl.bultos !== 1 ? "s" : ""} · {typeof hbl.peso === "number" ? hbl.peso.toFixed(1) : "—"} kg
+          {hbl.bultos} bulto{hbl.bultos !== 1 ? "s" : ""} · {typeof hbl.peso === "number" ? kg(hbl.peso) : "—"}
         </div>
       </div>
 
@@ -668,42 +644,17 @@ function FilaRegistro({ hbl }: { hbl: HBLRegistro }) {
           onClick={abrirHistorial}
           title="Ver historial de cambios"
           aria-label={`Ver historial de ${hbl.hbl}`}
-          className="rounded-md p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
+          className="rounded-md p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
         >
           <History className="w-3.5 h-3.5" />
         </button>
-        {esAdmin ? (
-        <div className="relative w-full md:w-auto">
-          {guardando && (
-            <Loader2 className="w-3 h-3 animate-spin text-slate-400 absolute left-2 top-1/2 -translate-y-1/2" />
-          )}
-          <select
-            value={estado}
-            onChange={(e) => cambiarEstado(e.target.value)}
-            disabled={guardando}
-            className={`w-full md:w-auto text-[10px] font-medium px-2 py-1.5 rounded-full border cursor-pointer outline-none appearance-none pr-6 text-center ${
-              colores[estado] || colores.Pendiente
-            } ${guardando ? "opacity-60" : ""}`}
-            style={{
-              backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")`,
-              backgroundRepeat: "no-repeat",
-              backgroundPosition: "right 6px center",
-            }}
-          >
-            {ESTADOS.map((e) => (
-              <option key={e} value={e}>
-                {e}
-              </option>
-            ))}
-          </select>
-        </div>
-        ) : (
-          <span
-            className={`text-[10px] font-medium px-2 py-1.5 rounded-full border ${colores[estado] || colores.Pendiente}`}
-          >
-            {estado}
-          </span>
-        )}
+        <EstadoBadge
+          hbl={hbl.hbl}
+          estado={estado}
+          editable={esAdmin}
+          tamano="xs"
+          onCambio={setEstado}
+        />
       </div>
 
       <Modal
@@ -737,7 +688,8 @@ function FilaRegistro({ hbl }: { hbl: HBLRegistro }) {
                   <div className="flex items-center justify-between gap-2">
                     <span
                       className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${
-                        colores[cambio.estado] || colores.Pendiente
+                        COLORES_ESTADO[cambio.estado] ||
+                        COLORES_ESTADO.Pendiente
                       }`}
                     >
                       {cambio.estado}

@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, useState, useEffect, useEffectEvent, useRef } from "react";
-import Cookies from "js-cookie";
+import { rolActual } from "@/lib/rol";
 import { useManifiesto } from "@/contexts/ManifiestoContext";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
@@ -28,7 +28,6 @@ import {
   exportarTodasProvinciasPorId,
   obtenerTodosLosHBLsFiltrados,
   obtenerProvinciaPorId,
-  actualizarEstado,
   actualizarEstadosMasivos,
   exportarProvinciaPorId,
   exportarHojaRutaPorId,
@@ -39,6 +38,9 @@ import {
   type HBLRegistro,
 } from "@/lib/api";
 import Dashboard from "@/components/Dashboard";
+import { EstadoBadge } from "@/components/ui/estado-badge";
+import { TarjetaMetrica } from "@/components/ui/tarjeta-metrica";
+import { numero, usd } from "@/lib/formato";
 import { ORDEN_PROVINCIAS } from "@/lib/provincias";
 
 // Agrupa los HBLs que devuelve una búsqueda para que cada provincia muestre sus
@@ -146,7 +148,6 @@ function ResumenProvincias({ manifiestoId, metadata, busquedaInicial = "", estad
   // Excel completo (filtrado por sus provincias) en Exportar.
   const [rol, setRol] = useState("");
   const puedeExportar = rol === "admin" || rol === "guest";
-  const esAdmin = rol === "admin";
 
   const temporizador = useRef<ReturnType<typeof setTimeout> | null>(null);
   const filtrosAplicados = useRef<[string, string]>(["", ""]);
@@ -190,7 +191,7 @@ function ResumenProvincias({ manifiestoId, metadata, busquedaInicial = "", estad
   const aplicarFiltrosDiferido = useEffectEvent(() => { void aplicarFiltros(); });
 
   useEffect(() => {
-    setRol(Cookies.get("role") || "");
+    setRol(rolActual());
   }, []);
 
   // Al volver de una provincia recuperamos su búsqueda desde la URL (una sola vez, al montar).
@@ -271,10 +272,10 @@ function ResumenProvincias({ manifiestoId, metadata, busquedaInicial = "", estad
           </div>
 
           <div className="flex flex-wrap gap-2">
-            <Metric label="Total HBLs" value={totalHBLs} />
-            <Metric label="Provincias" value={provinciasAMostrar.length} />
-            <Metric label="Paradas totales" value={totalParadas} />
-            <Metric label="Bultos totales" value={provinciasAMostrar.reduce((s: number, p: any) => s + (p.bultos || 0), 0)} />
+            <TarjetaMetrica variante="plana" etiqueta="Total HBLs" valor={totalHBLs} />
+            <TarjetaMetrica variante="plana" etiqueta="Provincias" valor={provinciasAMostrar.length} />
+            <TarjetaMetrica variante="plana" etiqueta="Paradas totales" valor={totalParadas} />
+            <TarjetaMetrica variante="plana" etiqueta="Bultos totales" valor={provinciasAMostrar.reduce((s: number, p: any) => s + (p.bultos || 0), 0)} />
           </div>
         </div>
 
@@ -374,7 +375,7 @@ function DetalleProvincia({ provincia, manifiestoId, metadata, busquedaInicial =
   };
 
   useEffect(() => {
-    setRol(Cookies.get("role") || "");
+    setRol(rolActual());
   }, []);
 
   useEffect(() => {
@@ -528,16 +529,14 @@ function DetalleProvincia({ provincia, manifiestoId, metadata, busquedaInicial =
           </div>
 
           <div className="flex flex-wrap gap-2">
-            <Metric label="HBLs" value={paradas.total_hbls} />
-            <Metric label="Paradas" value={paradas.total_paradas} />
-            <Metric label="Bultos" value={paradas.paradas.reduce((s, p) => s + p.Bultos, 0)} />
-            <Metric
-              label="Total a pagar (USD)"
-              value={(paradas.total_importe ?? 0).toFixed(2)}
-            />
-            <Metric
-              label="A pagar entregadas (USD)"
-              value={(paradas.importe_entregadas ?? 0).toFixed(2)}
+            <TarjetaMetrica variante="plana" etiqueta="HBLs" valor={paradas.total_hbls} />
+            <TarjetaMetrica variante="plana" etiqueta="Paradas" valor={paradas.total_paradas} />
+            <TarjetaMetrica variante="plana" etiqueta="Bultos" valor={paradas.paradas.reduce((s, p) => s + p.Bultos, 0)} />
+            <TarjetaMetrica variante="plana" etiqueta="Total a pagar" valor={usd(paradas.total_importe)} />
+            <TarjetaMetrica
+              variante="plana"
+              etiqueta="A pagar entregadas"
+              valor={usd(paradas.importe_entregadas)}
             />
           </div>
         </div>
@@ -597,15 +596,6 @@ function DetalleProvincia({ provincia, manifiestoId, metadata, busquedaInicial =
 // ============================================================
 // COMPONENTES AUXILIARES
 // ============================================================
-function Metric({ label, value }: { label: string; value: number | string }) {
-  return (
-    <div className="flex items-baseline gap-2 rounded-lg bg-slate-50 px-3 py-2">
-      <span className="text-xl font-bold leading-none text-slate-900">{value}</span>
-      <span className="text-xs text-slate-600">{label}</span>
-    </div>
-  );
-}
-
 function ParadaCard({ parada, manifiestoId, provincia, onUpdate }: { parada: ParadaInfo, manifiestoId: number, provincia: string, onUpdate: (n: string) => void }) {
   const [expanded, setExpanded] = useState(false);
   const [hbls, setHbls] = useState<HBLRegistro[] | null>(null);
@@ -615,7 +605,7 @@ function ParadaCard({ parada, manifiestoId, provincia, onUpdate }: { parada: Par
 
   // Solo el admin cambia estados; el invitado solo consulta las paradas.
   const [esAdmin, setEsAdmin] = useState(false);
-  useEffect(() => setEsAdmin(localStorage.getItem("role") === "admin"), []);
+  useEffect(() => setEsAdmin(rolActual() === "admin"), []);
 
   const toggleExpand = async () => {
     if (expanded) { setExpanded(false); return; }
@@ -670,7 +660,7 @@ function ParadaCard({ parada, manifiestoId, provincia, onUpdate }: { parada: Par
           <div className="flex gap-3 text-sm flex-shrink-0 text-center">
             <div><div className="font-bold text-slate-900">{parada["Cant HBLs"]}</div><div className="text-xs text-slate-500">HBLs</div></div>
             <div><div className="font-bold text-slate-900">{parada.Bultos}</div><div className="text-xs text-slate-500">Bultos</div></div>
-            <div><div className="font-bold text-slate-900">{parada["Peso (Kg)"].toFixed(1)}</div><div className="text-xs text-slate-500">Kg</div></div>
+            <div><div className="font-bold text-slate-900">{numero(parada["Peso (Kg)"], 1)}</div><div className="text-xs text-slate-500">Kg</div></div>
           </div>
         </div>
       </button>
@@ -704,9 +694,9 @@ function ParadaCard({ parada, manifiestoId, provincia, onUpdate }: { parada: Par
                         <td className="py-2 font-mono text-xs text-slate-800">{h.hbl}</td>
                         <td className="py-2 text-slate-700">{h.contenido || "—"}</td>
                         <td className="py-2 text-right text-slate-700">{h.bultos}</td>
-                        <td className="py-2 text-right text-slate-700">{typeof h.peso === "number" ? h.peso.toFixed(2) : "—"}</td>
+                        <td className="py-2 text-right text-slate-700">{typeof h.peso === "number" ? numero(h.peso, 2) : "—"}</td>
                         <td className="py-2 text-right">
-                          <EstadoBadge estado={h.estado} hbl={h.hbl} onChange={(nuevo) => {
+                          <EstadoBadge estado={h.estado} hbl={h.hbl} editable={esAdmin} tamano="md" onCambio={(nuevo) => {
                             setHbls((prev) => prev ? prev.map((item) => item.hbl === h.hbl ? { ...item, estado: nuevo } : item) : null);
                             onUpdate(nuevo);
                           }} />
@@ -744,71 +734,6 @@ function ParadaCard({ parada, manifiestoId, provincia, onUpdate }: { parada: Par
           </button>
         </div>
       </Modal>
-    </div>
-  );
-}
-
-function EstadoBadge({ estado, hbl, onChange }: { estado?: string, hbl: string, onChange?: (n: string) => void }) {
-  const [valorActual, setValorActual] = useState(estado || "Pendiente");
-  const [guardando, setGuardando] = useState(false);
-
-  // Solo el admin cambia el estado; el invitado lo ve como etiqueta.
-  const [esAdmin, setEsAdmin] = useState(false);
-  useEffect(() => setEsAdmin(localStorage.getItem("role") === "admin"), []);
-
-  useEffect(() => { if (estado) setValorActual(estado); }, [estado]);
-
-  const estados = ["Pendiente", "Despachada", "Devuelto Almacén", "Entregada"];
-  const colores: Record<string, string> = {
-    Pendiente: "bg-slate-100 text-slate-700 border-slate-200",
-    Despachada: "bg-primary/10 text-primary border-primary/20",
-    "Devuelto Almacén": "bg-red-100 text-red-700 border-red-200",
-    Entregada: "bg-green-100 text-green-700 border-green-200",
-  };
-  const color = colores[valorActual] || colores.Pendiente;
-
-  const cambiarEstado = async (nuevoEstado: string) => {
-    if (nuevoEstado === valorActual) return;
-    const anterior = valorActual;
-    setValorActual(nuevoEstado);
-    setGuardando(true);
-    try {
-      await actualizarEstado(hbl, nuevoEstado);
-      onChange?.(nuevoEstado);
-    } catch (err) {
-      console.error("Error al guardar estado:", err);
-      setValorActual(anterior);
-    } finally { setGuardando(false); }
-  };
-
-  if (!esAdmin) {
-    return (
-      <span className={`text-xs font-medium px-2 py-1 rounded-full border ${color}`}>
-        {valorActual}
-      </span>
-    );
-  }
-
-  return (
-    <div className="relative inline-flex items-center gap-1">
-      {guardando && <Loader2 className="w-3 h-3 animate-spin text-slate-400" />}
-      <select
-        value={valorActual}
-        onChange={(e) => cambiarEstado(e.target.value)}
-        disabled={guardando}
-        className={`text-xs font-medium px-2 py-1 rounded-full border cursor-pointer outline-none appearance-none pr-6 ${color} ${guardando ? "opacity-60" : ""}`}
-        style={{
-          backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")`,
-          backgroundRepeat: "no-repeat",
-          backgroundPosition: "right 6px center",
-        }}
-      >
-        {estados.map((e) => (
-          <option key={e} value={e}>
-            {e}
-          </option>
-        ))}
-      </select>
     </div>
   );
 }

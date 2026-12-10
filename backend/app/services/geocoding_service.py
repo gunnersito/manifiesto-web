@@ -6,6 +6,7 @@ dirección y el resultado se guarda en la base (ver `geocodificaciones` en
 database.py). Nominatim pide como máximo una petición por segundo y un
 User-Agent que identifique la aplicación; ambas cosas se respetan aquí.
 """
+import logging
 import os
 import time
 import unicodedata
@@ -13,6 +14,8 @@ import unicodedata
 import httpx
 
 from app.core.config import ORDEN_PROVINCIAS
+
+logger = logging.getLogger(__name__)
 
 NOMINATIM_URL = os.getenv(
     "NOMINATIM_URL", "https://nominatim.openstreetmap.org/search"
@@ -24,6 +27,16 @@ USER_AGENT = os.getenv(
 # Nominatim limita a 1 petición por segundo.
 PAUSA_ENTRE_CONSULTAS = 1.1
 TIMEOUT_SEGUNDOS = 15.0
+
+# Cuando el servicio de mapas está saturado responde 429 (y a veces 503).
+# Se reintenta un par de veces antes de dar la parada por perdida.
+REINTENTOS = 3
+CODIGOS_SATURADO = {429, 503}
+ESPERA_BASE_SEGUNDOS = 1.0
+
+
+MENSAJE_ILEGIBLE = "El servicio de mapas devolvió una respuesta ilegible."
+MENSAJE_COORDENADAS = "El servicio de mapas devolvió coordenadas inválidas."
 
 
 class GeocodificacionError(Exception):
@@ -57,31 +70,87 @@ NIVELES_APROXIMADOS = {
 }
 
 
+def _espera_de_reintento(respuesta: httpx.Response, intento: int) -> float:
+    """Segundos a esperar antes del siguiente intento.
+
+    Se respeta el `Retry-After` del servicio si viene y es un número; si no,
+    se espera 1 s, luego 2 s.
+    """
+    cabecera = respuesta.headers.get("Retry-After")
+    if cabecera:
+        try:
+            return max(0.0, float(cabecera))
+        except ValueError:
+            pass
+    return ESPERA_BASE_SEGUNDOS * intento
+
+
 def _pedir(cliente: httpx.Client, parametros: dict) -> list:
-    """Consulta Nominatim y devuelve la lista de resultados."""
-    try:
-        respuesta = cliente.get(NOMINATIM_URL, params=parametros)
-        respuesta.raise_for_status()
-        datos = respuesta.json()
-    except httpx.HTTPStatusError as error:
-        raise GeocodificacionError(
-            f"El servicio de mapas respondió {error.response.status_code}. "
-            "Espera un momento y vuelve a intentarlo."
-        ) from error
-    except httpx.HTTPError as error:
-        raise GeocodificacionError(
-            "No se pudo contactar con el servicio de mapas. Comprueba la conexión "
-            "y vuelve a intentarlo."
-        ) from error
-    except ValueError as error:
-        raise GeocodificacionError(
-            "El servicio de mapas devolvió una respuesta ilegible."
-        ) from error
+    """Consulta Nominatim y devuelve la lista de resultados.
+
+    Si el servicio está saturado (429 o 503) se reintenta hasta `REINTENTOS`
+    veces con una espera corta; así una ruta larga no se pierde por un pico
+    de peticiones.
+    """
+    consulta = str(parametros.get("q", ""))
+    datos = None
+
+    for intento in range(1, REINTENTOS + 1):
+        inicio = time.monotonic()
+        try:
+            respuesta = cliente.get(NOMINATIM_URL, params=parametros)
+        except httpx.HTTPError as error:
+            logger.warning("Mapa: fallo de conexión en '%s': %s", consulta, error)
+            raise GeocodificacionError(
+                "No se pudo contactar con el servicio de mapas. Comprueba la conexión "
+                "y vuelve a intentarlo."
+            ) from error
+
+        milisegundos = int((time.monotonic() - inicio) * 1000)
+        logger.info(
+            "Mapa: '%s' respondió %s en %s ms",
+            consulta,
+            respuesta.status_code,
+            milisegundos,
+        )
+
+        if respuesta.status_code in CODIGOS_SATURADO and intento < REINTENTOS:
+            espera = _espera_de_reintento(respuesta, intento)
+            logger.warning(
+                "Mapa: '%s' respondió %s; reintento %s de %s en %.1f s",
+                consulta,
+                respuesta.status_code,
+                intento + 1,
+                REINTENTOS,
+                espera,
+            )
+            time.sleep(espera)
+            continue
+
+        try:
+            respuesta.raise_for_status()
+            datos = respuesta.json()
+        except httpx.HTTPStatusError as error:
+            codigo = error.response.status_code
+            logger.warning(
+                "Mapa: '%s' respondió %s tras %s intento(s)", consulta, codigo, intento
+            )
+            if codigo in CODIGOS_SATURADO:
+                raise GeocodificacionError(
+                    "El servicio de mapas está saturado "
+                    f"(respondió {codigo}). Espera un minuto y vuelve a intentarlo."
+                ) from error
+            raise GeocodificacionError(
+                f"El servicio de mapas respondió {codigo}. "
+                "Espera un momento y vuelve a intentarlo."
+            ) from error
+        except ValueError as error:
+            logger.warning("Mapa: respuesta ilegible en '%s'", consulta)
+            raise GeocodificacionError(MENSAJE_ILEGIBLE) from error
+        break
 
     if not isinstance(datos, list):
-        raise GeocodificacionError(
-            "El servicio de mapas devolvió una respuesta ilegible."
-        )
+        raise GeocodificacionError(MENSAJE_ILEGIBLE)
     return datos
 
 
@@ -106,7 +175,7 @@ def consultar(cliente: httpx.Client, consulta: str) -> tuple[float, float] | Non
         return float(datos[0]["lat"]), float(datos[0]["lon"])
     except (KeyError, TypeError, ValueError) as error:
         raise GeocodificacionError(
-            "El servicio de mapas devolvió coordenadas inválidas."
+            MENSAJE_COORDENADAS
         ) from error
 
 
@@ -139,7 +208,7 @@ def buscar_lugares(
             lon = float(dato["lon"])
         except (KeyError, TypeError, ValueError) as error:
             raise GeocodificacionError(
-                "El servicio de mapas devolvió coordenadas inválidas."
+                MENSAJE_COORDENADAS
             ) from error
 
         etiqueta = str(dato.get("display_name") or consulta).strip()

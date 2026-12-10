@@ -1,10 +1,11 @@
 "use client";
-import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import Cookies from "js-cookie";
+import { rolActual } from "@/lib/rol";
+import { ordenarManifiestosPorNumero } from "@/lib/manifiestos";
 import Link from "next/link";
 import AutocompleteUbicacion from "@/components/AutocompleteUbicacion";
 import { LoadingModal } from "@/components/ui/loading-modal";
+import { PageHeader } from "@/components/ui/page-header";
 import {
   Download,
   Upload,
@@ -13,7 +14,6 @@ import {
   MapPin,
   Loader2,
   AlertCircle,
-  ChevronRight,
   ChevronDown,
   Info,
 } from "lucide-react";
@@ -33,17 +33,12 @@ export default function ExportarPage() {
   const [rol, setRol] = useState("");
   const esAdmin = rol === "admin";
   const esRepartidor = rol === "repartidor";
-  const router = useRouter();
   const { metadata, manifiestoId, manifiestos, seleccionarManifiesto } = useManifiesto();
 
-  const manifiestosOrdenados = [...manifiestos].sort((a, b) => {
-    const numA = parseInt(a.nombre_archivo.replace(/\D/g, "")) || 0;
-    const numB = parseInt(b.nombre_archivo.replace(/\D/g, "")) || 0;
-    return numA - numB;
-  });
+  const manifiestosOrdenados = ordenarManifiestosPorNumero(manifiestos);
 
   useEffect(() => {
-    setRol(Cookies.get("role") || "");
+    setRol(rolActual());
   }, []);
 
   const [provinciaSel, setProvinciaSel] = useState<string>("");
@@ -74,15 +69,12 @@ export default function ExportarPage() {
       <div className="w-full space-y-6">
         {/* Header con Selector */}
         <div className="flex items-end justify-between flex-wrap gap-4">
-          <div className="flex-1">
-            <h1 className="flex items-center gap-3 text-3xl font-bold text-slate-900">
-              <Download className="w-7 h-7 text-primary" />
-              Exportar
-            </h1>
-            <p className="text-slate-600 text-sm mt-1">
-              Selecciona un manifiesto para exportar sus datos
-            </p>
-          </div>
+          <PageHeader
+            icono={Download}
+            titulo="Exportar"
+            subtitulo="Selecciona un manifiesto para exportar sus datos"
+            tamano="lg"
+          />
 
           {/* Selector de manifiesto */}
           <div className="relative">

@@ -23,9 +23,18 @@ os.environ.setdefault("SUPABASE_KEY", "clave-solo-para-pruebas")
 
 from psycopg2.extras import execute_batch  # noqa: E402
 
-from app.core.database import get_db_connection, init_db  # noqa: E402
+from app.core.database import (  # noqa: E402
+    encriptar_password,
+    get_db_connection,
+    init_db,
+)
 
 HASH_E2E = "e2e-humo"
+
+# Cuenta de invitado para comprobar que consulta los registros pero no cambia
+# estados. Se puede cambiar con E2E_GUEST_USER y E2E_GUEST_PASSWORD.
+USUARIO_GUEST = (os.getenv("E2E_GUEST_USER") or "invitado").strip()
+CLAVE_GUEST = os.getenv("E2E_GUEST_PASSWORD") or "clave-solo-para-pruebas"
 
 # (provincia, municipio, dirección, destinatario de la parada, nº de HBLs)
 PARADAS = [
@@ -34,6 +43,27 @@ PARADAS = [
     ("ARTEMISA", "ARTEMISA", "REPARTO TERCERA NO. 300", "E2E TERCERA TRES", 13),
     ("GRANMA", "BARTOLOME MASO", "CAMINO CUARTO NO. 400", "E2E CUARTA CUATRO", 2),
 ]
+
+
+def sembrar_guest(cursor) -> None:
+    """Crea o actualiza la cuenta de invitado de la prueba.
+
+    Nunca toca la cuenta del admin: si los nombres coinciden, no hace nada.
+    """
+    admin = (os.getenv("ADMIN_USERNAME") or "admin").strip()
+    if USUARIO_GUEST == admin:
+        return
+    cursor.execute(
+        """
+        INSERT INTO usuarios (username, password, role)
+        VALUES (%s, %s, 'guest')
+        ON CONFLICT (username) DO UPDATE
+            SET password = EXCLUDED.password,
+                role = 'guest',
+                repartidor = NULL
+        """,
+        (USUARIO_GUEST, encriptar_password(CLAVE_GUEST)),
+    )
 
 
 def main() -> None:
@@ -77,6 +107,7 @@ def main() -> None:
     conn = get_db_connection()
     try:
         with conn.cursor() as cursor:
+            sembrar_guest(cursor)
             cursor.execute("DELETE FROM manifiestos WHERE hash_archivo = %s", (HASH_E2E,))
             cursor.execute(
                 """
@@ -121,6 +152,7 @@ def main() -> None:
         f"Manifiesto e2e sembrado: id={manifiesto_id}, "
         f"{total_hbls} HBLs, {total_paradas} paradas, {len(resumen)} provincias"
     )
+    print(f"Cuenta de invitado: {USUARIO_GUEST}")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,229 @@
+"use client";
+
+import {
+  KeyRound,
+  MapPin,
+  Plus,
+  Trash2,
+  Truck,
+} from "lucide-react";
+import { usd } from "@/lib/formato";
+import type { ResumenRutas } from "@/lib/api";
+
+/**
+ * Columna izquierda de Rutas: el equipo de reparto y el reparto de los
+ * municipios de la provincia.
+ */
+export function PanelEquipo({
+  resumen,
+  repartidores,
+  repartidorSel,
+  accesos,
+  isAdmin,
+  nuevoRepartidor,
+  asignandoTodos,
+  onNuevoRepartidor,
+  onAgregar,
+  onElegir,
+  onBorrar,
+  onAbrirAcceso,
+  onCambiarAsignacion,
+  onElegirParaTodos,
+}: {
+  resumen: ResumenRutas;
+  repartidores: string[];
+  repartidorSel: string;
+  accesos: Record<string, string>;
+  isAdmin: boolean;
+  nuevoRepartidor: string;
+  asignandoTodos: boolean;
+  onNuevoRepartidor: (valor: string) => void;
+  onAgregar: (evento: React.FormEvent) => void;
+  onElegir: (nombre: string) => void;
+  onBorrar: (nombre: string) => void;
+  onAbrirAcceso: (nombre: string) => void;
+  onCambiarAsignacion: (municipio: string, valor: string) => void;
+  onElegirParaTodos: (nombre: string) => void;
+}) {
+  return (
+    <div className="space-y-6">
+      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <h2 className="flex items-center gap-2 text-lg font-semibold text-slate-900">
+          <Truck className="h-5 w-5 text-primary" /> Repartidores
+        </h2>
+        <p className="mt-1 text-xs text-slate-500">
+          Se dan de alta una vez y sirven para todos los manifiestos.
+        </p>
+
+        {isAdmin && (
+          <form onSubmit={onAgregar} className="mt-4 flex gap-2">
+            <input
+              value={nuevoRepartidor}
+              onChange={(evento) => onNuevoRepartidor(evento.target.value)}
+              placeholder="Nombre del repartidor"
+              aria-label="Nombre del repartidor"
+              className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-primary focus:outline-none"
+            />
+            <button
+              type="submit"
+              className="flex items-center gap-2 rounded-lg bg-primary px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-primary/90"
+            >
+              <Plus className="h-4 w-4" /> Añadir
+            </button>
+          </form>
+        )}
+
+        {repartidores.length === 0 ? (
+          <p className="mt-4 rounded-lg bg-slate-50 p-3 text-sm text-slate-500">
+            Todavía no hay repartidores.{" "}
+            {isAdmin ? "Añade el primero arriba." : "Pide a un administrador que los cree."}
+          </p>
+        ) : (
+          <ul className="mt-4 space-y-2">
+            {repartidores.map((nombre) => {
+              const datos = resumen.repartidores.find((r) => r.nombre === nombre);
+              const activo = repartidorSel === nombre;
+              return (
+                <li key={nombre}>
+                  <div
+                    className={`flex items-center gap-2 rounded-lg border p-2 ${
+                      activo ? "border-primary/40 bg-primary/5" : "border-slate-200"
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => onElegir(nombre)}
+                      className="min-w-0 flex-1 text-left"
+                    >
+                      <div className="truncate text-sm font-medium text-slate-900">
+                        {nombre}
+                      </div>
+                      <div className="text-xs text-slate-500">
+                        {datos?.municipios.length ?? 0} municipio(s) ·{" "}
+                        {datos?.paradas ?? 0} parada(s) ·{" "}
+                        <span className="font-medium text-emerald-700">
+                          {usd(datos?.importe_entregadas)} USD a pagar
+                        </span>{" "}
+                        ({datos?.paradas_entregadas ?? 0} entregada(s))
+                        {accesos[nombre] ? ` · acceso: ${accesos[nombre]}` : ""}
+                      </div>
+                    </button>
+                    {isAdmin && !accesos[nombre] && (
+                      <button
+                        type="button"
+                        onClick={() => onAbrirAcceso(nombre)}
+                        className="rounded-md p-2 text-slate-400 transition-colors hover:bg-primary/5 hover:text-primary"
+                        aria-label={`Crear acceso para ${nombre}`}
+                        title="Crear acceso"
+                      >
+                        <KeyRound className="h-4 w-4" />
+                      </button>
+                    )}
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        onClick={() => onBorrar(nombre)}
+                        className="rounded-md p-2 text-slate-400 transition-colors hover:bg-red-50 hover:text-red-600"
+                        aria-label={`Eliminar ${nombre}`}
+                        title="Eliminar repartidor"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
+      <section className="rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 p-6 pb-4">
+          <h2 className="flex items-center gap-2 text-lg font-semibold text-slate-900">
+            <MapPin className="h-5 w-5 text-primary" /> Municipios
+          </h2>
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="text-xs text-slate-500">
+              {resumen.total_paradas} paradas · {resumen.total_bultos} bultos ·{" "}
+              {usd(resumen.total_importe)} USD ({" "}
+              <span className="font-medium text-emerald-700">
+                {usd(resumen.importe_entregadas)} USD a pagar
+              </span>{" "}
+              con {resumen.paradas_entregadas} entregada(s))
+            </span>
+            {isAdmin && repartidores.length > 0 && (
+              <label className="flex items-center gap-2 text-xs text-slate-600">
+                Asignar todos a
+                <select
+                  value=""
+                  onChange={(evento) => onElegirParaTodos(evento.target.value)}
+                  disabled={asignandoTodos}
+                  className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs text-slate-900 focus:border-primary focus:outline-none disabled:opacity-60"
+                >
+                  <option value="">Elegir…</option>
+                  {repartidores.map((nombre) => (
+                    <option key={nombre} value={nombre}>
+                      {nombre}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </div>
+        </div>
+        <div className="max-h-[26rem] overflow-y-auto">
+          <table className="w-full text-sm">
+            <thead className="sticky top-0 bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+              <tr>
+                <th className="px-6 py-2 text-left font-medium">Municipio</th>
+                <th className="px-2 py-2 text-right font-medium">Paradas</th>
+                <th className="px-6 py-2 text-left font-medium">Repartidor</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {resumen.municipios.map((municipio) => (
+                <tr key={municipio.municipio}>
+                  <td className="px-6 py-2">
+                    <div className="font-medium text-slate-900">
+                      {municipio.municipio}
+                    </div>
+                    <div className="text-xs text-slate-500">
+                      {municipio.ubicadas}/{municipio.paradas} con coordenadas
+                    </div>
+                  </td>
+                  <td className="px-2 py-2 text-right text-slate-600">
+                    {municipio.paradas}
+                  </td>
+                  <td className="px-6 py-2">
+                    {isAdmin ? (
+                      <select
+                        value={municipio.repartidor ?? ""}
+                        onChange={(evento) =>
+                          onCambiarAsignacion(municipio.municipio, evento.target.value)
+                        }
+                        aria-label={`Repartidor de ${municipio.municipio}`}
+                        className="w-full rounded-md border border-slate-300 px-2 py-1 text-xs text-slate-900 focus:border-primary focus:outline-none"
+                      >
+                        <option value="">Sin asignar</option>
+                        {repartidores.map((nombre) => (
+                          <option key={nombre} value={nombre}>
+                            {nombre}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <span className="text-xs text-slate-600">
+                        {municipio.repartidor ?? "Sin asignar"}
+                      </span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  );
+}

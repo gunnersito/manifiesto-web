@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import AutocompleteUbicacion from "@/components/AutocompleteUbicacion";
+import { ESTADOS } from "@/components/ui/estado-badge";
 
 interface Props {
   busqueda: string;
@@ -22,8 +23,6 @@ interface Props {
   onLimpiar: () => void;
   cargando: boolean;
 }
-
-const ESTADOS = ["Pendiente", "Despachada", "Devuelto Almacén", "Entregada"];
 
 export default function FiltrosBusqueda({
   busqueda,

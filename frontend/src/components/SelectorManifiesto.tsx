@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import Cookies from "js-cookie";
+import { rolActual } from "@/lib/rol";
+import { ordenarManifiestosPorNumero } from "@/lib/manifiestos";
 import { toast } from "sonner";
 import {
   Check,
@@ -32,18 +33,14 @@ export default function SelectorManifiesto({
   const [isAdmin, setIsAdmin] = useState(false);
 
   useEffect(() => {
-    setIsAdmin(Cookies.get("role") === "admin");
+    setIsAdmin(rolActual() === "admin");
   }, []);
 
   if (!metadata && manifiestos.length === 0) {
     return null;
   }
 
-  const manifiestosOrdenados = [...manifiestos].sort((a, b) => {
-    const numA = parseInt(a.nombre_archivo.replace(/\D/g, "")) || 0;
-    const numB = parseInt(b.nombre_archivo.replace(/\D/g, "")) || 0;
-    return numA - numB;
-  });
+  const manifiestosOrdenados = ordenarManifiestosPorNumero(manifiestos);
 
   const cambiar = async (id: number) => {
     setAbierto(false);

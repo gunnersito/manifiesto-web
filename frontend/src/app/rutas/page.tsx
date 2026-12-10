@@ -1,32 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { ReactNode } from "react";
 import Link from "next/link";
-import Cookies from "js-cookie";
 import { toast } from "sonner";
-import {
-  AlertTriangle,
-  Copy,
-  Download,
-  KeyRound,
-  Loader2,
-  MapPin,
-  Package,
-  Pencil,
-  Phone,
-  Plus,
-  Route,
-  Search,
-  Trash2,
-  Truck,
-  Upload,
-  Warehouse,
-  X,
-} from "lucide-react";
-import { Modal } from "@/components/ui/modal";
+import { rolActual } from "@/lib/rol";
+import { AlertTriangle, Loader2, Route, Truck, Upload } from "lucide-react";
 import { useManifiesto } from "@/contexts/ManifiestoContext";
-import { ORDEN_PROVINCIAS } from "@/lib/provincias";
 import {
   asignarRepartidor,
   asignarRepartidorATodos,
@@ -54,112 +33,26 @@ import {
   type ResumenRutas,
   type RutaRepartidor,
 } from "@/lib/api";
-
-// Guarda la última provincia y el último repartidor abiertos en Rutas.
-const CLAVE_PROVINCIA = "rutas-provincia";
-const CLAVE_REPARTIDOR = "rutas-repartidor";
-
-// Provincias en el mismo orden geográfico que el resto de la app.
-function ordenarProvincias(lista: string[]) {
-  return [...lista].sort((a, b) => {
-    const ia = ORDEN_PROVINCIAS.indexOf(a.toUpperCase());
-    const ib = ORDEN_PROVINCIAS.indexOf(b.toUpperCase());
-    if (ia !== -1 && ib !== -1) return ia - ib;
-    if (ia !== -1) return -1;
-    if (ib !== -1) return 1;
-    return a.localeCompare(b);
-  });
-}
-
-// Importes con dos decimales como mucho: 10 se ve «10» y 7.5 «7.5».
-function usd(valor: number | null | undefined) {
-  return (valor ?? 0)
-    .toFixed(2)
-    .replace(/\.00$/, "")
-    .replace(/(\.\d)0$/, "$1");
-}
-
-// Búsqueda dentro de la ruta: sin mayúsculas ni tildes, para que «rio»
-// encuentre «Río» y «jose» a «José».
-function normalizarTexto(texto: string) {
-  return texto
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .trim();
-}
-
-// Texto plano para pegar en WhatsApp: una parada por bloque, con teléfono y
-// enlace al mapa cuando hay coordenadas.
-function rutaComoTexto(ruta: RutaRepartidor, provincia: string): string {
-  const lineas = [`*Ruta de ${ruta.repartidor}* · ${provincia}`];
-  const origen = ruta.origen;
-  if (origen?.tipo === "base") {
-    lineas.push(
-      `Sale de ${origen.etiqueta || "la base"}${
-        origen.direccion ? ` (${origen.direccion})` : ""
-      }`
-    );
-  } else if (origen?.tipo === "primera_parada") {
-    lineas.push("Sale de la primera parada (sin base ubicada)");
-  } else {
-    lineas.push(`Sale de la cabecera de ${provincia}`);
-  }
-  lineas.push(
-    `${ruta.total_paradas} paradas · ${ruta.total_bultos} bultos · ` +
-      `${ruta.total_peso} kg · ≈ ${ruta.distancia_km} km`
-  );
-
-  for (const parada of ruta.paradas) {
-    const km = parada.tramo_km != null ? ` · ${parada.tramo_km} km` : "";
-    lineas.push("");
-    lineas.push(
-      `${parada.orden}. ${parada.direccion || "Sin dirección"}${
-        parada.municipio ? `, ${parada.municipio}` : ""
-      }${km}`
-    );
-    const datos = [`${parada.bultos} bultos`];
-    if (parada.destinatario) datos.push(parada.destinatario);
-    if (parada.telefono) datos.push(`Tel. ${parada.telefono}`);
-    lineas.push(`   ${datos.join(" · ")}`);
-    if (parada.hbls.length > 0) lineas.push(`   HBL: ${parada.hbls.join(", ")}`);
-    if (parada.lat != null && parada.lon != null) {
-      lineas.push(`   https://www.google.com/maps?q=${parada.lat},${parada.lon}`);
-    }
-  }
-
-  return lineas.join("\n");
-}
-
-// La API moderna del portapapeles falla fuera de https o si el navegador la
-// bloquea; en ese caso se usa el método clásico con un textarea oculto.
-async function copiarAlPortapapeles(texto: string): Promise<boolean> {
-  try {
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(texto);
-      return true;
-    }
-  } catch {
-    // Se intenta el método clásico justo debajo.
-  }
-
-  const area = document.createElement("textarea");
-  area.value = texto;
-  area.setAttribute("readonly", "");
-  area.style.position = "fixed";
-  area.style.top = "-1000px";
-  area.style.opacity = "0";
-  document.body.appendChild(area);
-  area.select();
-  let copiado = false;
-  try {
-    copiado = document.execCommand("copy");
-  } catch {
-    copiado = false;
-  }
-  document.body.removeChild(area);
-  return copiado;
-}
+import { PanelEquipo } from "./components/panel-equipo";
+import { PanelRuta } from "./components/panel-ruta";
+import { DialogoAcceso, type NuevoAcceso } from "./components/dialogo-acceso";
+import { DialogoBase, type NuevaBase } from "./components/dialogo-base";
+import {
+  DialogoConfirmacion,
+  type Confirmacion,
+} from "./components/dialogo-confirmacion";
+import {
+  DialogoCorreccion,
+  type Correccion,
+} from "./components/dialogo-correccion";
+import {
+  CLAVE_PROVINCIA,
+  CLAVE_REPARTIDOR,
+  copiarAlPortapapeles,
+  normalizarTexto,
+  ordenarProvincias,
+  rutaComoTexto,
+} from "./components/utils";
 
 export default function RutasPage() {
   const { metadata, manifiestoId } = useManifiesto();
@@ -182,11 +75,7 @@ export default function RutasPage() {
   };
   // Cuentas ya vinculadas a cada repartidor: {repartidor: username}.
   const [accesos, setAccesos] = useState<Record<string, string>>({});
-  const [acceso, setAcceso] = useState<{
-    repartidor: string;
-    username: string;
-    password: string;
-  } | null>(null);
+  const [acceso, setAcceso] = useState<NuevoAcceso | null>(null);
   const [creandoAcceso, setCreandoAcceso] = useState(false);
   const [ruta, setRuta] = useState<RutaRepartidor | null>(null);
   const [cargandoRuta, setCargandoRuta] = useState(false);
@@ -194,21 +83,10 @@ export default function RutasPage() {
   const [geocodificando, setGeocodificando] = useState(false);
   const [progreso, setProgreso] = useState<ProgresoGeocodificacion | null>(null);
   const [exportandoRuta, setExportandoRuta] = useState(false);
-  const [correccion, setCorreccion] = useState<{
-    parada: ParadaRuta;
-    direccion: string;
-    lat: string;
-    lon: string;
-    corregida: boolean;
-  } | null>(null);
+  const [correccion, setCorreccion] = useState<Correccion | null>(null);
   const [guardandoCorreccion, setGuardandoCorreccion] = useState(false);
   const [buscandoCoordenadas, setBuscandoCoordenadas] = useState(false);
-  const [nuevaBase, setNuevaBase] = useState<{
-    nombre: string;
-    direccion: string;
-    lat: string;
-    lon: string;
-  } | null>(null);
+  const [nuevaBase, setNuevaBase] = useState<NuevaBase | null>(null);
   const [guardandoBase, setGuardandoBase] = useState(false);
   const [buscandoBase, setBuscandoBase] = useState(false);
   // Resultados de la búsqueda de la base y avisos, dentro del modal: un toast
@@ -218,23 +96,21 @@ export default function RutasPage() {
   const [resultadoSel, setResultadoSel] = useState<number | null>(null);
   const [errorBase, setErrorBase] = useState<string | null>(null);
   // Confirmación pendiente, siempre con el mismo modal del resto de la app.
-  const [confirmacion, setConfirmacion] = useState<{
-    titulo: string;
-    mensaje: ReactNode;
-    accion: string;
-    peligro?: boolean;
-    alConfirmar: () => void;
-    alCancelar?: () => void;
-  } | null>(null);
+  const [confirmacion, setConfirmacion] = useState<Confirmacion | null>(null);
   // Sube cada vez que cambia algo que afecta a la ruta (asignaciones,
   // coordenadas nuevas) para volver a pedirla aunque el repartidor sea el mismo.
   const [versionRuta, setVersionRuta] = useState(0);
   // Búsqueda dentro de la ruta ya calculada. Solo oculta paradas en pantalla:
   // el orden, los kilómetros y el Excel siguen siendo los de la ruta completa.
   const [busquedaRuta, setBusquedaRuta] = useState("");
+  // Error del mapa al preparar coordenadas: se enseña en una caja con botón
+  // de reintentar, en vez de solo en un aviso que se va.
+  const [errorCoordenadas, setErrorCoordenadas] = useState<string | null>(null);
+  // El último error de la base vino del mapa: se puede repetir la búsqueda.
+  const [errorConReintento, setErrorConReintento] = useState(false);
 
   useEffect(() => {
-    setIsAdmin(Cookies.get("role") === "admin");
+    setIsAdmin(rolActual() === "admin");
   }, []);
 
   const provincias = useMemo(
@@ -321,7 +197,7 @@ export default function RutasPage() {
 
   // Qué repartidores ya tienen cuenta. Solo el admin puede leer los usuarios.
   const cargarAccesos = useCallback(async () => {
-    if (Cookies.get("role") !== "admin") return;
+    if (rolActual() !== "admin") return;
     try {
       const usuarios = await obtenerUsuarios();
       const mapa: Record<string, string> = {};
@@ -510,6 +386,7 @@ export default function RutasPage() {
     if (!manifiestoId) return;
     setGeocodificando(true);
     setProgreso(null);
+    setErrorCoordenadas(null);
     let consultadas = 0;
     let anterior = Number.POSITIVE_INFINITY;
     try {
@@ -532,9 +409,10 @@ export default function RutasPage() {
       await cargarResumen();
       setVersionRuta((v) => v + 1);
     } catch (err: any) {
-      toast.error(
-        err?.response?.data?.detail || "No se pudieron preparar las coordenadas"
-      );
+      const mensaje =
+        err?.response?.data?.detail || "No se pudieron preparar las coordenadas";
+      setErrorCoordenadas(mensaje);
+      toast.error(mensaje);
     } finally {
       setGeocodificando(false);
     }
@@ -585,6 +463,7 @@ export default function RutasPage() {
     }
     setBuscandoBase(true);
     setErrorBase(null);
+    setErrorConReintento(false);
     setResultadosBase([]);
     setRespaldoBase(false);
     setResultadoSel(null);
@@ -607,6 +486,7 @@ export default function RutasPage() {
         err?.response?.data?.detail ||
           "No se pudo consultar el mapa. Comprueba la conexión y vuelve a intentarlo."
       );
+      setErrorConReintento(true);
     } finally {
       setBuscandoBase(false);
     }
@@ -617,6 +497,7 @@ export default function RutasPage() {
   const elegirResultado = (lugar: ResultadoLugar, indice: number) => {
     setResultadoSel(indice);
     setErrorBase(null);
+    setErrorConReintento(false);
     setNuevaBase((actual) =>
       actual
         ? { ...actual, lat: lugar.lat.toFixed(6), lon: lugar.lon.toFixed(6) }
@@ -812,6 +693,7 @@ export default function RutasPage() {
     }
   };
 
+
   if (!metadata || !manifiestoId) {
     return (
       <main className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 p-8">
@@ -837,7 +719,6 @@ export default function RutasPage() {
   }
 
   const paradasSinUbicar = ruta?.sin_ubicar ?? 0;
-  const pendientesGeocodificar = resumen?.pendientes_geocodificar ?? 0;
 
   return (
     <main className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 py-8 px-4">
@@ -900,984 +781,148 @@ export default function RutasPage() {
 
         {resumen && (
           <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
-            {/* Equipo y reparto de municipios */}
-            <div className="space-y-6">
-              <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-                <h2 className="flex items-center gap-2 text-lg font-semibold text-slate-900">
-                  <Truck className="h-5 w-5 text-primary" /> Repartidores
-                </h2>
-                <p className="mt-1 text-xs text-slate-500">
-                  Se dan de alta una vez y sirven para todos los manifiestos.
-                </p>
-
-                {isAdmin && (
-                  <form onSubmit={agregarRepartidor} className="mt-4 flex gap-2">
-                    <input
-                      value={nuevoRepartidor}
-                      onChange={(evento) => setNuevoRepartidor(evento.target.value)}
-                      placeholder="Nombre del repartidor"
-                      className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-primary focus:outline-none"
-                    />
-                    <button
-                      type="submit"
-                      className="flex items-center gap-2 rounded-lg bg-primary px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-primary/90"
-                    >
-                      <Plus className="h-4 w-4" /> Añadir
-                    </button>
-                  </form>
-                )}
-
-                {repartidores.length === 0 ? (
-                  <p className="mt-4 rounded-lg bg-slate-50 p-3 text-sm text-slate-500">
-                    Todavía no hay repartidores.{" "}
-                    {isAdmin ? "Añade el primero arriba." : "Pide a un administrador que los cree."}
-                  </p>
-                ) : (
-                  <ul className="mt-4 space-y-2">
-                    {repartidores.map((nombre) => {
-                      const datos = resumen.repartidores.find((r) => r.nombre === nombre);
-                      const activo = repartidorSel === nombre;
-                      return (
-                        <li key={nombre}>
-                          <div
-                            className={`flex items-center gap-2 rounded-lg border p-2 ${
-                              activo ? "border-primary/40 bg-primary/5" : "border-slate-200"
-                            }`}
-                          >
-                            <button
-                              type="button"
-                              onClick={() => elegirRepartidor(nombre)}
-                              className="min-w-0 flex-1 text-left"
-                            >
-                              <div className="truncate text-sm font-medium text-slate-900">
-                                {nombre}
-                              </div>
-                              <div className="text-xs text-slate-500">
-                                {datos?.municipios.length ?? 0} municipio(s) ·{" "}
-                                {datos?.paradas ?? 0} parada(s) ·{" "}
-                                <span className="font-medium text-emerald-700">
-                                  {usd(datos?.importe_entregadas)} USD a pagar
-                                </span>{" "}
-                                ({datos?.paradas_entregadas ?? 0} entregada(s))
-                                {accesos[nombre] ? ` · acceso: ${accesos[nombre]}` : ""}
-                              </div>
-                            </button>
-                            {isAdmin && !accesos[nombre] && (
-                              <button
-                                type="button"
-                                onClick={() => abrirAcceso(nombre)}
-                                className="rounded-md p-2 text-slate-400 transition-colors hover:bg-primary/5 hover:text-primary"
-                                aria-label={`Crear acceso para ${nombre}`}
-                                title="Crear acceso"
-                              >
-                                <KeyRound className="h-4 w-4" />
-                              </button>
-                            )}
-                            {isAdmin && (
-                              <button
-                                type="button"
-                                onClick={() => borrarRepartidor(nombre)}
-                                className="rounded-md p-2 text-slate-400 transition-colors hover:bg-red-50 hover:text-red-600"
-                                aria-label={`Eliminar ${nombre}`}
-                                title="Eliminar repartidor"
-                              >
-                                <Trash2 className="h-4 w-4" />
-                              </button>
-                            )}
-                          </div>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-              </section>
-
-              <section className="rounded-2xl border border-slate-200 bg-white shadow-sm">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 p-6 pb-4">
-                  <h2 className="flex items-center gap-2 text-lg font-semibold text-slate-900">
-                    <MapPin className="h-5 w-5 text-primary" /> Municipios
-                  </h2>
-                  <div className="flex flex-wrap items-center gap-3">
-                    <span className="text-xs text-slate-500">
-                      {resumen.total_paradas} paradas · {resumen.total_bultos} bultos ·{" "}
-                      {usd(resumen.total_importe)} USD ({" "}
-                      <span className="font-medium text-emerald-700">
-                        {usd(resumen.importe_entregadas)} USD a pagar
-                      </span>{" "}
-                      con {resumen.paradas_entregadas} entregada(s))
-                    </span>
-                    {isAdmin && repartidores.length > 0 && (
-                      <label className="flex items-center gap-2 text-xs text-slate-600">
-                        Asignar todos a
-                        <select
-                          value=""
-                          onChange={(evento) =>
-                            elegirRepartidorParaTodos(evento.target.value)
-                          }
-                          disabled={asignandoTodos}
-                          className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs text-slate-900 focus:border-primary focus:outline-none disabled:opacity-60"
-                        >
-                          <option value="">Elegir…</option>
-                          {repartidores.map((nombre) => (
-                            <option key={nombre} value={nombre}>
-                              {nombre}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                    )}
-                  </div>
-                </div>
-                <div className="max-h-[26rem] overflow-y-auto">
-                  <table className="w-full text-sm">
-                    <thead className="sticky top-0 bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
-                      <tr>
-                        <th className="px-6 py-2 text-left font-medium">Municipio</th>
-                        <th className="px-2 py-2 text-right font-medium">Paradas</th>
-                        <th className="px-6 py-2 text-left font-medium">Repartidor</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {resumen.municipios.map((municipio) => (
-                        <tr key={municipio.municipio}>
-                          <td className="px-6 py-2">
-                            <div className="font-medium text-slate-900">{municipio.municipio}</div>
-                            <div className="text-xs text-slate-500">
-                              {municipio.ubicadas}/{municipio.paradas} con coordenadas
-                            </div>
-                          </td>
-                          <td className="px-2 py-2 text-right text-slate-600">
-                            {municipio.paradas}
-                          </td>
-                          <td className="px-6 py-2">
-                            {isAdmin ? (
-                              <select
-                                value={municipio.repartidor ?? ""}
-                                onChange={(evento) =>
-                                  cambiarAsignacion(municipio.municipio, evento.target.value)
-                                }
-                                className="w-full rounded-md border border-slate-300 px-2 py-1 text-xs text-slate-900 focus:border-primary focus:outline-none"
-                              >
-                                <option value="">Sin asignar</option>
-                                {repartidores.map((nombre) => (
-                                  <option key={nombre} value={nombre}>
-                                    {nombre}
-                                  </option>
-                                ))}
-                              </select>
-                            ) : (
-                              <span className="text-xs text-slate-600">
-                                {municipio.repartidor ?? "Sin asignar"}
-                              </span>
-                            )}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </section>
-            </div>
-
-            {/* Ruta calculada */}
-            <section className="rounded-2xl border border-slate-200 bg-white shadow-sm">
-              <div className="border-b border-slate-200 p-6">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <h2 className="text-lg font-semibold text-slate-900">
-                      {repartidorSel ? `Ruta de ${repartidorSel}` : "Ruta del repartidor"}
-                    </h2>
-                    <p className="mt-1 text-xs text-slate-500">
-                      {ruta?.origen?.tipo === "base"
-                        ? `Arranca en la base de salida ${
-                            ruta.origen.etiqueta
-                              ? `«${ruta.origen.etiqueta}»`
-                              : "del repartidor"
-                          }${
-                            ruta.origen.direccion
-                              ? ` (${ruta.origen.direccion})`
-                              : ""
-                          } y encadena las paradas más cercanas. Los kilómetros acumulados se cuentan desde ese punto.`
-                        : ruta?.origen?.tipo === "primera_parada"
-                        ? "No hay base ni cabecera ubicadas: arranca en la primera parada y encadena el resto por cercanía. Los kilómetros acumulados se cuentan desde ese punto."
-                        : `Arranca en la cabecera provincial de ${provincia} y encadena las paradas más cercanas. Los kilómetros acumulados se cuentan desde ese punto.`}
-                    </p>
-                    <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
-                      <span className="inline-flex items-center gap-1 font-medium text-slate-600">
-                        <Warehouse className="h-3.5 w-3.5" /> Punto de salida
-                      </span>
-                      <select
-                        aria-label="Punto de salida"
-                        value={
-                          ruta?.origen?.tipo === "base" && ruta.origen.punto_id
-                            ? String(ruta.origen.punto_id)
-                            : ""
-                        }
-                        onChange={(evento) => cambiarSalida(evento.target.value)}
-                        disabled={!isAdmin || !repartidorSel}
-                        className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 focus:border-primary focus:outline-none disabled:opacity-60"
-                      >
-                        <option value="">Cabecera de {provincia}</option>
-                        {puntos.map((punto) => (
-                          <option key={punto.id} value={punto.id}>
-                            {punto.nombre}
-                          </option>
-                        ))}
-                      </select>
-                      {isAdmin && repartidorSel && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setNuevaBase({
-                              nombre: "",
-                              direccion: "",
-                              lat: "",
-                              lon: "",
-                            });
-                            setResultadosBase([]);
-                            setRespaldoBase(false);
-                            setResultadoSel(null);
-                            setErrorBase(null);
-                            setConfirmacion(null);
-                          }}
-                          className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-2 py-1 font-medium text-slate-700 transition-colors hover:bg-slate-50"
-                        >
-                          <Plus className="h-3.5 w-3.5" /> Nueva base
-                        </button>
-                      )}
-                      {isAdmin && ruta?.origen?.tipo === "base" && ruta.origen.punto_id && (
-                        <button
-                          type="button"
-                          onClick={() => borrarBase(ruta.origen!.punto_id!)}
-                          className="inline-flex items-center gap-1 rounded-lg px-2 py-1 font-medium text-red-600 transition-colors hover:bg-red-50"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" /> Borrar base
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {ruta && ruta.paradas.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={copiarRuta}
-                        className="flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50"
-                      >
-                        <Copy className="h-4 w-4" />
-                        Copiar para WhatsApp
-                      </button>
-                    )}
-                    {ruta && ruta.paradas.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={exportarRuta}
-                        disabled={exportandoRuta}
-                        className="flex items-center gap-2 rounded-lg bg-primary px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-primary/90 disabled:opacity-60"
-                      >
-                        {exportandoRuta ? (
-                          <Loader2 className="h-4 w-4 animate-spin" />
-                        ) : (
-                          <Download className="h-4 w-4" />
-                        )}
-                        Exportar a Excel
-                      </button>
-                    )}
-                    {isAdmin && (
-                      <button
-                        type="button"
-                        onClick={prepararCoordenadasDeProvincia}
-                        disabled={geocodificando}
-                        className="flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-60"
-                      >
-                        {geocodificando ? (
-                          <Loader2 className="h-4 w-4 animate-spin" />
-                        ) : (
-                          <MapPin className="h-4 w-4" />
-                        )}
-                        {geocodificando ? "Ubicando direcciones..." : "Preparar coordenadas"}
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                {(pendientesGeocodificar > 0 || (resumen.fallidas ?? 0) > 0) && (
-                  <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
-                    {pendientesGeocodificar > 0
-                      ? `${pendientesGeocodificar} dirección(es) sin consultar todavía.`
-                      : ""}{" "}
-                    {resumen.fallidas > 0
-                      ? `${resumen.fallidas} dirección(es) que el mapa no encontró: se ordenan por su municipio.`
-                      : ""}
-                  </p>
-                )}
-
-                {progreso && geocodificando && (
-                  <p className="mt-2 text-xs text-slate-500">
-                    {progreso.procesadas} consultadas en la última tanda ·{" "}
-                    {progreso.pendientes} pendientes
-                  </p>
-                )}
-
-                {ruta && ruta.paradas.length > 0 && (
-                  <div className="mt-4 flex flex-wrap gap-2 text-xs">
-                    <span className="rounded-full bg-slate-100 px-3 py-1 font-medium text-slate-700">
-                      {ruta.total_paradas} paradas
-                    </span>
-                    <span className="rounded-full bg-slate-100 px-3 py-1 font-medium text-slate-700">
-                      {ruta.total_bultos} bultos
-                    </span>
-                    <span className="rounded-full bg-slate-100 px-3 py-1 font-medium text-slate-700">
-                      {ruta.total_peso} kg
-                    </span>
-                    <span className="rounded-full bg-primary/10 px-3 py-1 font-semibold text-primary">
-                      ≈ {ruta.distancia_km} km
-                    </span>
-                    <span className="rounded-full bg-emerald-100 px-3 py-1 font-semibold text-emerald-800">
-                      {usd(ruta.total_importe)} USD
-                    </span>
-                    <span className="rounded-full bg-emerald-100 px-3 py-1 font-medium text-emerald-800">
-                      A pagar (entregadas): {usd(ruta.importe_entregadas)} USD
-                    </span>
-                    {ruta.aproximadas > 0 && (
-                      <span className="rounded-full bg-amber-100 px-3 py-1 font-medium text-amber-800">
-                        {ruta.aproximadas} aproximada(s)
-                      </span>
-                    )}
-                    {paradasSinUbicar > 0 && (
-                      <span className="rounded-full bg-red-100 px-3 py-1 font-medium text-red-700">
-                        {paradasSinUbicar} sin ubicar
-                      </span>
-                    )}
-                    {resumen.corregidas > 0 && (
-                      <span className="rounded-full bg-sky-100 px-3 py-1 font-medium text-sky-800">
-                        {resumen.corregidas} corregida(s) a mano
-                      </span>
-                    )}
-                  </div>
-                )}
-              </div>
-
-              <div className="p-6">
-                {cargandoRuta && (
-                  <div className="flex items-center gap-2 py-8 text-sm text-slate-500">
-                    <Loader2 className="h-4 w-4 animate-spin" /> Calculando la ruta...
-                  </div>
-                )}
-
-                {!cargandoRuta && !repartidorSel && (
-                  <div className="rounded-xl bg-slate-50 p-6 text-center text-sm text-slate-500">
-                    Asigna municipios a un repartidor para ver su ruta.
-                  </div>
-                )}
-
-                {!cargandoRuta && repartidorSel && ruta && ruta.paradas.length === 0 && (
-                  <div className="rounded-xl bg-slate-50 p-6 text-center text-sm text-slate-500">
-                    {ruta.mensaje ?? "Este repartidor no tiene paradas pendientes en la provincia."}
-                  </div>
-                )}
-
-                {!cargandoRuta && ruta && ruta.paradas.length > 0 && (
-                  <div className="mb-3 flex flex-wrap items-center gap-2">
-                    <div className="relative min-w-0 flex-1">
-                      <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                      <input
-                        type="text"
-                        value={busquedaRuta}
-                        onChange={(evento) => setBusquedaRuta(evento.target.value)}
-                        placeholder="Buscar en la ruta: municipio, dirección, destinatario, teléfono o HBL"
-                        aria-label="Buscar en la ruta"
-                        className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-9 text-sm text-slate-900 placeholder:text-slate-400 focus:border-primary focus:outline-none"
-                      />
-                      {busquedaRuta && (
-                        <button
-                          type="button"
-                          onClick={() => setBusquedaRuta("")}
-                          aria-label="Quitar la búsqueda"
-                          title="Quitar la búsqueda"
-                          className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600"
-                        >
-                          <X className="h-3.5 w-3.5" />
-                        </button>
-                      )}
-                    </div>
-                    {busquedaRuta.trim() && (
-                      <span className="text-xs text-slate-500">
-                        {paradasFiltradas.length} de {ruta.paradas.length} paradas
-                      </span>
-                    )}
-                  </div>
-                )}
-
-                {!cargandoRuta && ruta && ruta.paradas.length > 0 && paradasFiltradas.length === 0 && (
-                  <div className="rounded-xl bg-slate-50 p-6 text-center text-sm text-slate-500">
-                    Ninguna parada coincide con «{busquedaRuta.trim()}».{" "}
-                    <button
-                      type="button"
-                      onClick={() => setBusquedaRuta("")}
-                      className="font-medium text-primary hover:underline"
-                    >
-                      Ver la ruta completa
-                    </button>
-                  </div>
-                )}
-
-                {!cargandoRuta && ruta && ruta.paradas.length > 0 && paradasFiltradas.length > 0 && (
-                  <ol className="space-y-2">
-                    {paradasFiltradas.map((parada) => (
-                      <li
-                        key={parada.clave}
-                        className="flex gap-3 rounded-xl border border-slate-200 p-3"
-                      >
-                        <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary">
-                          {parada.orden}
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                            <p className="min-w-0 flex-1 truncate font-medium text-slate-900">
-                              {parada.direccion || "Sin dirección"}
-                            </p>
-                            <span className="flex-shrink-0 whitespace-nowrap text-xs font-medium text-slate-500">
-                              {parada.tramo_km != null
-                                ? `${parada.tramo_km} km`
-                                : "sin ubicar"}
-                            </span>
-                          </div>
-                          <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
-                            <span className="inline-flex items-center gap-1">
-                              <MapPin className="h-3 w-3" /> {parada.municipio}
-                            </span>
-                            <span className="inline-flex items-center gap-1">
-                              <Package className="h-3 w-3" /> {parada.bultos} bultos ·{" "}
-                              {parada.hbls.length} HBL
-                            </span>
-                            {parada.telefono && (
-                              <span className="inline-flex items-center gap-1">
-                                <Phone className="h-3 w-3" /> {parada.telefono}
-                              </span>
-                            )}
-                          </p>
-                          {parada.destinatario && (
-                            <p className="mt-0.5 truncate text-xs text-slate-600">
-                              {parada.destinatario}
-                            </p>
-                          )}
-                          <div className="mt-1 flex flex-wrap gap-1">
-                            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600">
-                              {parada.estado}
-                            </span>
-                            {parada.precision === "municipio" && (
-                              <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-medium text-amber-800">
-                                Ubicación aproximada
-                              </span>
-                            )}
-                            {parada.precision === "manual" && (
-                              <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-medium text-sky-800">
-                                Corregida a mano
-                              </span>
-                            )}
-                            {parada.precision === null && (
-                              <span className="rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-medium text-red-700">
-                                Sin coordenadas
-                              </span>
-                            )}
-                            <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-medium text-emerald-800">
-                              {parada.tipo === "cabecera" ? "Cabecera" : "Municipio"}{" "}
-                              · {usd(parada.precio)} USD
-                            </span>
-                          </div>
-                        </div>
-                        {isAdmin && (
-                          <button
-                            type="button"
-                            onClick={() => abrirCorreccion(parada)}
-                            className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-slate-100 hover:text-primary"
-                            aria-label={`Corregir ubicación de ${parada.direccion_original}`}
-                            title="Corregir ubicación"
-                          >
-                            <Pencil className="h-4 w-4" />
-                          </button>
-                        )}
-                      </li>
-                    ))}
-                  </ol>
-                )}
-              </div>
-            </section>
+            <PanelEquipo
+              resumen={resumen}
+              repartidores={repartidores}
+              repartidorSel={repartidorSel}
+              accesos={accesos}
+              isAdmin={isAdmin}
+              nuevoRepartidor={nuevoRepartidor}
+              asignandoTodos={asignandoTodos}
+              onNuevoRepartidor={setNuevoRepartidor}
+              onAgregar={agregarRepartidor}
+              onElegir={elegirRepartidor}
+              onBorrar={borrarRepartidor}
+              onAbrirAcceso={abrirAcceso}
+              onCambiarAsignacion={cambiarAsignacion}
+              onElegirParaTodos={elegirRepartidorParaTodos}
+            />
+            <PanelRuta
+              provincia={provincia}
+              repartidorSel={repartidorSel}
+              ruta={ruta}
+              puntos={puntos}
+              resumen={resumen}
+              isAdmin={isAdmin}
+              cargandoRuta={cargandoRuta}
+              geocodificando={geocodificando}
+              progreso={progreso}
+              exportandoRuta={exportandoRuta}
+              busquedaRuta={busquedaRuta}
+              paradasFiltradas={paradasFiltradas}
+              paradasSinUbicar={paradasSinUbicar}
+              errorCoordenadas={errorCoordenadas}
+              onBusqueda={setBusquedaRuta}
+              onCopiar={copiarRuta}
+              onExportar={exportarRuta}
+              onPrepararCoordenadas={prepararCoordenadasDeProvincia}
+              onReintentarCoordenadas={prepararCoordenadasDeProvincia}
+              onCambiarSalida={cambiarSalida}
+              onNuevaBase={() => {
+                setNuevaBase({ nombre: "", direccion: "", lat: "", lon: "" });
+                setResultadosBase([]);
+                setRespaldoBase(false);
+                setResultadoSel(null);
+                setErrorBase(null);
+                setErrorConReintento(false);
+                setConfirmacion(null);
+              }}
+              onBorrarBase={borrarBase}
+              onCorregir={abrirCorreccion}
+            />
           </div>
         )}
       </div>
 
-      <Modal
-        isOpen={correccion !== null}
-        onClose={() => setCorreccion(null)}
-        title="Corregir ubicación"
-      >
-        {correccion && (
-          <div className="space-y-4">
-            <div className="rounded-lg bg-slate-50 p-3 text-xs text-slate-600">
-              <div className="font-medium text-slate-900">
-                {correccion.parada.municipio}
-              </div>
-              <div>{correccion.parada.direccion_original}</div>
-            </div>
+      <DialogoCorreccion
+        correccion={correccion}
+        guardando={guardandoCorreccion}
+        buscando={buscandoCoordenadas}
+        onDireccion={(valor) =>
+          setCorreccion((actual) =>
+            actual ? { ...actual, direccion: valor } : actual
+          )
+        }
+        onLat={(valor) =>
+          setCorreccion((actual) => (actual ? { ...actual, lat: valor } : actual))
+        }
+        onLon={(valor) =>
+          setCorreccion((actual) => (actual ? { ...actual, lon: valor } : actual))
+        }
+        onBuscar={buscarEnMapa}
+        onGuardar={guardarCorreccion}
+        onDescartar={descartarCorreccion}
+        onCerrar={() => setCorreccion(null)}
+      />
 
-            <div>
-              <label
-                htmlFor="correccion-direccion"
-                className="mb-1 block text-sm font-medium text-slate-700"
-              >
-                Dirección
-              </label>
-              <div className="flex gap-2">
-                <input
-                  id="correccion-direccion"
-                  value={correccion.direccion}
-                  onChange={(evento) =>
-                    setCorreccion((actual) =>
-                      actual ? { ...actual, direccion: evento.target.value } : actual
-                    )
-                  }
-                  className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-primary focus:outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={buscarEnMapa}
-                  disabled={buscandoCoordenadas}
-                  className="flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-60"
-                >
-                  {buscandoCoordenadas ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <Search className="h-4 w-4" />
-                  )}
-                  Buscar
-                </button>
-              </div>
-              <p className="mt-1 text-xs text-slate-500">
-                Se busca en OpenStreetMap usando el municipio y la provincia.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label
-                  htmlFor="correccion-lat"
-                  className="mb-1 block text-sm font-medium text-slate-700"
-                >
-                  Latitud
-                </label>
-                <input
-                  id="correccion-lat"
-                  value={correccion.lat}
-                  onChange={(evento) =>
-                    setCorreccion((actual) =>
-                      actual ? { ...actual, lat: evento.target.value } : actual
-                    )
-                  }
-                  inputMode="decimal"
-                  placeholder="22.4136"
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-primary focus:outline-none"
-                />
-              </div>
-              <div>
-                <label
-                  htmlFor="correccion-lon"
-                  className="mb-1 block text-sm font-medium text-slate-700"
-                >
-                  Longitud
-                </label>
-                <input
-                  id="correccion-lon"
-                  value={correccion.lon}
-                  onChange={(evento) =>
-                    setCorreccion((actual) =>
-                      actual ? { ...actual, lon: evento.target.value } : actual
-                    )
-                  }
-                  inputMode="decimal"
-                  placeholder="-83.6880"
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-primary focus:outline-none"
-                />
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
-              {correccion.corregida ? (
-                <button
-                  type="button"
-                  onClick={descartarCorreccion}
-                  disabled={guardandoCorreccion}
-                  className="text-xs font-medium text-red-600 hover:underline disabled:opacity-60"
-                >
-                  Quitar corrección
-                </button>
-              ) : (
-                <span />
-              )}
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => setCorreccion(null)}
-                  className="rounded-lg px-4 py-2 text-sm text-slate-600 transition-colors hover:bg-slate-100"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="button"
-                  onClick={guardarCorreccion}
-                  disabled={guardandoCorreccion}
-                  className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-primary/90 disabled:opacity-60"
-                >
-                  {guardandoCorreccion && <Loader2 className="h-4 w-4 animate-spin" />}
-                  Guardar
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-      </Modal>
-
-      <Modal
-        isOpen={nuevaBase !== null}
-        onClose={() => {
+      <DialogoBase
+        nuevaBase={nuevaBase}
+        resultados={resultadosBase}
+        respaldo={respaldoBase}
+        resultadoSel={resultadoSel}
+        errorBase={errorBase}
+        errorConReintento={errorConReintento}
+        buscando={buscandoBase}
+        guardando={guardandoBase}
+        provincia={provincia}
+        onNombre={(valor) => {
+          setNuevaBase((actual) =>
+            actual ? { ...actual, nombre: valor } : actual
+          );
+          setErrorBase(null);
+          setErrorConReintento(false);
+        }}
+        onDireccion={(valor) => {
+          setNuevaBase((actual) =>
+            actual ? { ...actual, direccion: valor } : actual
+          );
+          setResultadosBase([]);
+          setRespaldoBase(false);
+          setResultadoSel(null);
+          setErrorBase(null);
+          setErrorConReintento(false);
+        }}
+        onLat={(valor) => {
+          setNuevaBase((actual) => (actual ? { ...actual, lat: valor } : actual));
+          // Con coordenadas a mano el lugar elegido ya no manda.
+          setResultadoSel(null);
+        }}
+        onLon={(valor) => {
+          setNuevaBase((actual) => (actual ? { ...actual, lon: valor } : actual));
+          // Con coordenadas a mano el lugar elegido ya no manda.
+          setResultadoSel(null);
+        }}
+        onBuscar={buscarBase}
+        onReintentar={buscarBase}
+        onElegir={elegirResultado}
+        onGuardar={guardarBase}
+        onCerrar={() => {
           setNuevaBase(null);
           setConfirmacion(null);
         }}
-        title="Nueva base de salida"
-      >
-        {nuevaBase && (
-          <div className="space-y-4">
-            <div>
-              <label
-                htmlFor="base-nombre"
-                className="mb-1 block text-sm font-medium text-slate-700"
-              >
-                Nombre
-              </label>
-              <input
-                id="base-nombre"
-                value={nuevaBase.nombre}
-                onChange={(evento) => {
-                  setNuevaBase((actual) =>
-                    actual ? { ...actual, nombre: evento.target.value } : actual
-                  );
-                  setErrorBase(null);
-                }}
-                placeholder="Almacén Pinar del Río"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-primary focus:outline-none"
-              />
-            </div>
+      />
 
-            <div>
-              <label
-                htmlFor="base-direccion"
-                className="mb-1 block text-sm font-medium text-slate-700"
-              >
-                Dirección
-              </label>
-              <div className="flex gap-2">
-                <input
-                  id="base-direccion"
-                  value={nuevaBase.direccion}
-                  onChange={(evento) => {
-                    setNuevaBase((actual) =>
-                      actual ? { ...actual, direccion: evento.target.value } : actual
-                    );
-                    setResultadosBase([]);
-                    setRespaldoBase(false);
-                    setResultadoSel(null);
-                    setErrorBase(null);
-                  }}
-                  placeholder="Calle Martí 120, Pinar del Río"
-                  className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-primary focus:outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={buscarBase}
-                  disabled={buscandoBase}
-                  className="flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-60"
-                >
-                  {buscandoBase ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <Search className="h-4 w-4" />
-                  )}
-                  Buscar
-                </button>
-              </div>
-              <p className="mt-1 text-xs text-slate-500">
-                Se busca en OpenStreetMap con la provincia del manifiesto. Elige
-                el lugar correcto o escribe las coordenadas a mano.
-              </p>
+      <DialogoAcceso
+        acceso={acceso}
+        creando={creandoAcceso}
+        onUsuario={(valor) =>
+          setAcceso((actual) =>
+            actual ? { ...actual, username: valor } : actual
+          )
+        }
+        onPassword={(valor) =>
+          setAcceso((actual) =>
+            actual ? { ...actual, password: valor } : actual
+          )
+        }
+        onCrear={crearAcceso}
+        onCerrar={() => setAcceso(null)}
+      />
 
-              {errorBase && (
-                <p
-                  role="alert"
-                  className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700"
-                >
-                  {errorBase}
-                </p>
-              )}
-
-              {resultadosBase.length > 0 && (
-                <div className="mt-3 space-y-1.5">
-                  <p className="text-xs font-medium text-slate-600">
-                    {respaldoBase
-                      ? "No apareció la dirección exacta. Estos son los resultados del municipio:"
-                      : `${resultadosBase.length} ${
-                          resultadosBase.length === 1 ? "resultado" : "resultados"
-                        } del mapa:`}
-                  </p>
-                  <ul className="max-h-40 space-y-1 overflow-y-auto pr-1">
-                    {resultadosBase.map((lugar, indice) => {
-                      const elegido = resultadoSel === indice;
-                      return (
-                        <li key={`${lugar.lat}-${lugar.lon}-${indice}`}>
-                          <button
-                            type="button"
-                            onClick={() => elegirResultado(lugar, indice)}
-                            aria-pressed={elegido}
-                            className={`w-full rounded-lg border px-3 py-2 text-left transition-colors ${
-                              elegido
-                                ? "border-primary bg-primary/5"
-                                : "border-slate-200 hover:bg-slate-50"
-                            }`}
-                          >
-                            <span className="flex items-start gap-2">
-                              <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
-                              <span className="min-w-0 flex-1">
-                                <span className="line-clamp-2 block text-xs font-medium text-slate-800">
-                                  {lugar.etiqueta}
-                                </span>
-                                <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
-                                  <span>
-                                    {lugar.lat.toFixed(5)}, {lugar.lon.toFixed(5)}
-                                  </span>
-                                  {lugar.aproximado && (
-                                    <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">
-                                      Aproximado
-                                    </span>
-                                  )}
-                                  {lugar.misma_provincia === false && (
-                                    <span className="rounded-full bg-red-100 px-1.5 py-0.5 text-[10px] font-medium text-red-700">
-                                      Otra provincia
-                                    </span>
-                                  )}
-                                  {elegido && (
-                                    <span className="rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
-                                      Elegido
-                                    </span>
-                                  )}
-                                </span>
-                              </span>
-                            </span>
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                  {resultadoSel !== null &&
-                    resultadosBase[resultadoSel]?.aproximado && (
-                      <p className="text-[11px] text-amber-700">
-                        Es el centro del municipio, no la dirección exacta: la ruta
-                        saldrá de ahí.
-                      </p>
-                    )}
-                  {resultadoSel !== null &&
-                    resultadosBase[resultadoSel]?.misma_provincia === false && (
-                      <p
-                        role="alert"
-                        className="rounded-lg bg-amber-50 px-2 py-1.5 text-[11px] text-amber-800"
-                      >
-                        Ese lugar está en {resultadosBase[resultadoSel].provincia},
-                        no en {provincia}: la ruta saldría de otra provincia. Al
-                        guardar se te pedirá confirmación.
-                      </p>
-                    )}
-                </div>
-              )}
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label
-                  htmlFor="base-lat"
-                  className="mb-1 block text-sm font-medium text-slate-700"
-                >
-                  Latitud
-                </label>
-                <input
-                  id="base-lat"
-                  value={nuevaBase.lat}
-                  onChange={(evento) => {
-                    setNuevaBase((actual) =>
-                      actual ? { ...actual, lat: evento.target.value } : actual
-                    );
-                    // Con coordenadas a mano el lugar elegido ya no manda.
-                    setResultadoSel(null);
-                  }}
-                  inputMode="decimal"
-                  placeholder="22.4136"
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-primary focus:outline-none"
-                />
-              </div>
-              <div>
-                <label
-                  htmlFor="base-lon"
-                  className="mb-1 block text-sm font-medium text-slate-700"
-                >
-                  Longitud
-                </label>
-                <input
-                  id="base-lon"
-                  value={nuevaBase.lon}
-                  onChange={(evento) => {
-                    setNuevaBase((actual) =>
-                      actual ? { ...actual, lon: evento.target.value } : actual
-                    );
-                    // Con coordenadas a mano el lugar elegido ya no manda.
-                    setResultadoSel(null);
-                  }}
-                  inputMode="decimal"
-                  placeholder="-83.6880"
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-primary focus:outline-none"
-                />
-              </div>
-            </div>
-
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setNuevaBase(null);
-                  setConfirmacion(null);
-                }}
-                className="rounded-lg px-4 py-2 text-sm text-slate-600 transition-colors hover:bg-slate-100"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                onClick={guardarBase}
-                disabled={guardandoBase}
-                className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-primary/90 disabled:opacity-60"
-              >
-                {guardandoBase && <Loader2 className="h-4 w-4 animate-spin" />}
-                Guardar
-              </button>
-            </div>
-          </div>
-        )}
-      </Modal>
-
-      <Modal
-        isOpen={acceso !== null}
-        onClose={() => setAcceso(null)}
-        title="Crear acceso"
-      >
-        <form onSubmit={crearAcceso} className="space-y-4">
-          <p className="text-sm text-slate-600">
-            Cuenta para <b>{acceso?.repartidor}</b>. Entrará con su usuario y verá
-            solo sus provincias y municipios.
-          </p>
-          <div>
-            <label
-              htmlFor="acceso-usuario"
-              className="mb-1 block text-sm font-medium text-slate-700"
-            >
-              Usuario
-            </label>
-            <input
-              id="acceso-usuario"
-              required
-              value={acceso?.username ?? ""}
-              onChange={(evento) =>
-                setAcceso((actual) =>
-                  actual ? { ...actual, username: evento.target.value } : actual
-                )
-              }
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-primary focus:outline-none"
-            />
-          </div>
-          <div>
-            <label
-              htmlFor="acceso-password"
-              className="mb-1 block text-sm font-medium text-slate-700"
-            >
-              Contraseña
-            </label>
-            <input
-              id="acceso-password"
-              required
-              minLength={8}
-              type="password"
-              value={acceso?.password ?? ""}
-              onChange={(evento) =>
-                setAcceso((actual) =>
-                  actual ? { ...actual, password: evento.target.value } : actual
-                )
-              }
-              placeholder="Al menos 8 caracteres"
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-primary focus:outline-none"
-            />
-          </div>
-          <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={() => setAcceso(null)}
-              className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50"
-            >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              disabled={creandoAcceso}
-              className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-primary/90 disabled:opacity-60"
-            >
-              {creandoAcceso ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <KeyRound className="h-4 w-4" />
-              )}
-              Crear acceso
-            </button>
-          </div>
-        </form>
-      </Modal>
-
-      <Modal
-        isOpen={confirmacion !== null}
-        onClose={() => setConfirmacion(null)}
-        title={confirmacion?.titulo ?? "Confirmar"}
-      >
-        <p className="mb-6 text-slate-600">{confirmacion?.mensaje}</p>
-        <div className="flex justify-end gap-3">
-          <button
-            onClick={() => {
-              const cancelar = confirmacion?.alCancelar;
-              setConfirmacion(null);
-              cancelar?.();
-            }}
-            className="rounded-lg px-4 py-2 font-medium text-slate-700 transition-colors hover:bg-slate-100"
-          >
-            Cancelar
-          </button>
-          <button
-            onClick={() => {
-              const accion = confirmacion?.alConfirmar;
-              setConfirmacion(null);
-              accion?.();
-            }}
-            className={`rounded-lg px-4 py-2 font-medium text-white transition-colors ${
-              confirmacion?.peligro
-                ? "bg-red-600 hover:bg-red-700"
-                : "bg-primary hover:bg-primary/90"
-            }`}
-          >
-            {confirmacion?.accion}
-          </button>
-        </div>
-      </Modal>
+      <DialogoConfirmacion
+        confirmacion={confirmacion}
+        onCerrar={() => setConfirmacion(null)}
+      />
     </main>
   );
 }

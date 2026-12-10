@@ -51,6 +51,39 @@ test("login → provincias → abrir parada → registros → página 2", async 
   await expect(page.getByText("E2E-G02", { exact: true }).first()).toBeVisible();
 });
 
+// Cambiar el estado es solo del admin. El invitado consulta los registros,
+// pero su pantalla no le ofrece el selector ni el botón de marcar la parada.
+// La cuenta la crea `e2e/seed_manifiesto.py`.
+test("el invitado consulta los registros y no cambia estados", async ({ page }) => {
+  const usuario = process.env.E2E_GUEST_USER;
+  const clave = process.env.E2E_GUEST_PASSWORD;
+  test.skip(
+    !usuario || !clave,
+    "Falta la cuenta de invitado: E2E_GUEST_USER y E2E_GUEST_PASSWORD"
+  );
+
+  await page.goto("/login");
+  await page.getByPlaceholder("Tu usuario").fill(usuario!);
+  await page.locator('input[type="password"]').fill(clave!);
+  await page.getByRole("button", { name: "Entrar" }).click();
+  await expect(page).toHaveURL(/\/manifiestos$/);
+
+  // Registros: el estado se lee, no se cambia.
+  await page.goto("/registros");
+  await expect(page.getByRole("cell", { name: "E2E-A01" })).toBeVisible();
+  await expect(page.locator('select[aria-label^="Estado del HBL"]')).toHaveCount(0);
+
+  // Provincias: sin el selector ni el botón de marcar la parada entera.
+  await page.goto("/provincias");
+  await page.getByRole("link", { name: /ARTEMISA/ }).click();
+  await page.getByRole("button", { name: /E2E PRIMERA UNO/ }).click();
+  await expect(page.getByRole("cell", { name: "E2E-A01" })).toBeVisible();
+  await expect(page.locator('select[aria-label^="Estado del HBL"]')).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: /Marcar toda la parada como Entregada/ })
+  ).toHaveCount(0);
+});
+
 // La exportación descarga un binario a través del proxy /api: si la cookie no
 // llegase o la respuesta se rompiese, el navegador no recibiría el Excel.
 test("exportación descarga el Excel por el proxy /api", async ({ page }) => {

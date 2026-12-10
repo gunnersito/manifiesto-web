@@ -30,6 +30,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import SelectorManifiesto from "@/components/SelectorManifiesto";
+import { rolActual } from "@/lib/rol";
 
 interface ItemMenu {
   href: string;
@@ -93,7 +94,7 @@ export default function Sidebar() {
       setCollapsed(true);
     }
     // Verificar rol solo en el cliente
-    const rol = Cookies.get("role");
+    const rol = rolActual();
     setIsAdmin(rol === "admin");
     setEsRepartidor(rol === "repartidor");
     setUsername(Cookies.get("username") || "Usuario");

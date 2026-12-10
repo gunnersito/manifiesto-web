@@ -27,6 +27,7 @@ import {
   type UsuarioSistema,
 } from "@/lib/api";
 import { ORDEN_PROVINCIAS } from "@/lib/provincias";
+import { rolActual } from "@/lib/rol";
 
 // Cabeceras en el orden geográfico de la app (oeste → este), no alfabético.
 function ordenarCabeceras(
@@ -98,8 +99,7 @@ export default function ConfiguracionPage() {
   const [guardandoTarifas, setGuardandoTarifas] = useState(false);
 
   useEffect(() => {
-    const role = localStorage.getItem("role");
-    if (role !== "admin") {
+    if (rolActual() !== "admin") {
       setEsAdmin(false);
       setTimeout(() => router.push("/"), 2000);
     } else {

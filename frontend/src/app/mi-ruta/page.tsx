@@ -4,7 +4,6 @@ import { useCallback, useEffect, useState } from "react";
 import { useManifiesto } from "@/contexts/ManifiestoContext";
 import { toast } from "sonner";
 import {
-  AlertCircle,
   ChevronDown,
   ChevronUp,
   Download,
@@ -22,23 +21,14 @@ import {
   type ProvinciaMiRuta,
   type RutaRepartidor,
 } from "@/lib/api";
-
-const usd = (valor: number) => `$${(valor || 0).toFixed(2)}`;
-
-function claseDeEstado(estado: string) {
-  if (estado === "Entregada") return "bg-emerald-50 text-emerald-700";
-  if (estado === "Devuelto Almacén") return "bg-amber-50 text-amber-700";
-  return "bg-slate-100 text-slate-700";
-}
-
-function Aviso({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-10 text-center">
-      <AlertCircle className="mx-auto mb-3 h-8 w-8 text-slate-400" />
-      <p className="text-slate-600">{children}</p>
-    </div>
-  );
-}
+import { kg, usd } from "@/lib/formato";
+import { Aviso } from "@/components/ui/aviso";
+import { PageHeader } from "@/components/ui/page-header";
+import {
+  FilaMetricas,
+  TarjetaMetrica,
+} from "@/components/ui/tarjeta-metrica";
+import { EstadoBadge } from "@/components/ui/estado-badge";
 
 export default function MiRutaPage() {
   const { manifiestoId, metadata } = useManifiesto();
@@ -136,31 +126,32 @@ export default function MiRutaPage() {
 
   return (
     <div className="mx-auto w-full max-w-5xl px-4 py-8">
-      <header className="mb-6 flex items-center gap-3">
-        <div className="rounded-full bg-primary/10 p-3">
-          <Truck className="h-6 w-6 text-primary" />
-        </div>
-        <div className="min-w-0">
-          <h1 className="text-2xl font-bold text-slate-900">Mi ruta</h1>
-          <p className="truncate text-sm text-slate-500">
-            {repartidor ? (
-              <>
-                Repartidor: <b className="text-slate-700">{repartidor}</b>
-              </>
-            ) : (
-              "Tus provincias, paradas y bultos"
-            )}
-            {metadata ? ` · ${metadata.nombre_archivo}` : ""}
-          </p>
-        </div>
-      </header>
+      <div className="mb-6">
+        <PageHeader
+          icono={Truck}
+          titulo="Mi ruta"
+          iconoEnCirculo
+          subtitulo={
+            <>
+              {repartidor ? (
+                <>
+                  Repartidor: <b className="text-slate-700">{repartidor}</b>
+                </>
+              ) : (
+                "Tus provincias, paradas y bultos"
+              )}
+              {metadata ? ` · ${metadata.nombre_archivo}` : ""}
+            </>
+          }
+        />
+      </div>
 
       {cargando ? (
         <div className="flex items-center justify-center rounded-2xl border border-slate-200 bg-white p-12 text-slate-500">
           <Loader2 className="mr-2 h-5 w-5 animate-spin" /> Cargando tu ruta…
         </div>
       ) : error ? (
-        <Aviso>{error}</Aviso>
+        <Aviso tono="error">{error}</Aviso>
       ) : !miRuta || miRuta.provincias.length === 0 ? (
         <Aviso>
           Todavía no tienes provincias asignadas en este manifiesto. Si crees
@@ -169,7 +160,7 @@ export default function MiRutaPage() {
       ) : (
         <>
           {/* Totales de todo lo asignado en el manifiesto */}
-          <section className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          <FilaMetricas className="mb-6">
             {[
               { etiqueta: "Paradas", valor: miRuta.totales.paradas },
               { etiqueta: "HBL", valor: miRuta.totales.hbls },
@@ -180,19 +171,14 @@ export default function MiRutaPage() {
                 valor: usd(miRuta.totales.importe_entregadas),
               },
             ].map((dato) => (
-              <div
+              <TarjetaMetrica
                 key={dato.etiqueta}
-                className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
-              >
-                <div className="text-xs font-medium uppercase tracking-wide text-slate-500">
-                  {dato.etiqueta}
-                </div>
-                <div className="mt-1 text-xl font-bold text-slate-900">
-                  {dato.valor}
-                </div>
-              </div>
+                variante="tarjeta"
+                etiqueta={dato.etiqueta}
+                valor={dato.valor}
+              />
             ))}
-          </section>
+          </FilaMetricas>
 
           <div className="space-y-4">
             {miRuta.provincias.map((provincia) => (
@@ -239,7 +225,7 @@ function ProvinciaCard({
     { etiqueta: "Paradas", valor: provincia.paradas },
     { etiqueta: "HBL", valor: provincia.hbls },
     { etiqueta: "Bultos", valor: provincia.bultos },
-    { etiqueta: "Peso", valor: `${provincia.peso.toFixed(1)} kg` },
+    { etiqueta: "Peso", valor: kg(provincia.peso) },
     { etiqueta: "A pagar", valor: usd(provincia.importe_entregadas) },
   ];
 
@@ -288,14 +274,12 @@ function ProvinciaCard({
 
       <div className="grid grid-cols-2 divide-slate-100 border-b border-slate-100 sm:grid-cols-5 sm:divide-x">
         {metricas.map((metrica) => (
-          <div key={metrica.etiqueta} className="px-4 py-3">
-            <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-              {metrica.etiqueta}
-            </div>
-            <div className="text-sm font-bold text-slate-900">
-              {metrica.valor}
-            </div>
-          </div>
+          <TarjetaMetrica
+            key={metrica.etiqueta}
+            variante="compacta"
+            etiqueta={metrica.etiqueta}
+            valor={metrica.valor}
+          />
         ))}
       </div>
 
@@ -342,13 +326,12 @@ function ProvinciaCard({
                           <span className="font-medium text-slate-900">
                             {parada.direccion}
                           </span>
-                          <span
-                            className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${claseDeEstado(
-                              parada.estado
-                            )}`}
-                          >
-                            {parada.estado}
-                          </span>
+                          {/* Solo se consulta: el reparto no cambia estados. */}
+                          <EstadoBadge
+                            hbl={parada.hbls[0] ?? parada.clave}
+                            estado={parada.estado}
+                            tamano="xs"
+                          />
                         </div>
                         <div className="text-xs text-slate-500">
                           {parada.municipio}

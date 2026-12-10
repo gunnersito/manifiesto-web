@@ -1,10 +1,11 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
 import Link from "next/link";
-import Cookies from "js-cookie";
+import { rolActual } from "@/lib/rol";
+import { ordenarManifiestosPorNumero } from "@/lib/manifiestos";
 import { Modal } from "@/components/ui/modal";
+import { PageHeader } from "@/components/ui/page-header";
 import { AlertCircle } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -19,7 +20,6 @@ import {
 import { useManifiesto } from "@/contexts/ManifiestoContext";
 
 export default function ManifiestosPage() {
-  const router = useRouter();
   const {
     manifiestos,
     manifiestoId,
@@ -28,18 +28,13 @@ export default function ManifiestosPage() {
     loadingManifiestos,
   } = useManifiesto();
 
-  // 👇 Ordenar los manifiestos por el número que tienen en el nombre
-  const manifiestosOrdenados = [...manifiestos].sort((a, b) => {
-    const numA = parseInt(a.nombre_archivo.replace(/\D/g, "")) || 0;
-    const numB = parseInt(b.nombre_archivo.replace(/\D/g, "")) || 0;
-    return numA - numB;
-  });
+  const manifiestosOrdenados = ordenarManifiestosPorNumero(manifiestos);
   const [eliminando, setEliminando] = useState<number | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [manifiestoAEliminar, setManifiestoAEliminar] = useState<number | null>(null);
 
   useEffect(() => {
-    setIsAdmin(Cookies.get("role") === "admin");
+    setIsAdmin(rolActual() === "admin");
   }, []);
 
   const handleSeleccionar = async (id: number) => {
@@ -73,18 +68,13 @@ export default function ManifiestosPage() {
   return (
     <main className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 py-12 px-4">
       <div className="w-full space-y-6">
-        {/* Header */}
-        <div className="flex items-center justify-between flex-wrap gap-4">
-          <div>
-            <h1 className="flex items-center gap-3 text-3xl font-bold text-slate-900">
-              <FolderOpen className="w-7 h-7 text-primary" />
-              Mis Manifiestos
-            </h1>
-            <p className="text-slate-600 text-sm mt-1">
-              Tienes {manifiestos.length} manifiesto(s) guardado(s)
-            </p>
-          </div>
-          {isAdmin && (
+        <PageHeader
+          icono={FolderOpen}
+          titulo="Mis Manifiestos"
+          subtitulo={`Tienes ${manifiestos.length} manifiesto(s) guardado(s)`}
+          tamano="lg"
+          acciones={
+            isAdmin && (
             <Link
               href="/"
               className="inline-flex items-center gap-2 bg-primary hover:bg-primary/90 text-white text-sm font-medium px-5 py-2.5 rounded-lg transition-colors"
@@ -92,8 +82,9 @@ export default function ManifiestosPage() {
               <Upload className="w-4 h-4" />
               Subir nuevo
             </Link>
-          )}
-        </div>
+            )
+          }
+        />
 
         {/* Lista de tarjetas */}
         {manifiestos.length === 0 ? (

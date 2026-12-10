@@ -143,6 +143,27 @@ def _login(cliente: TestClient, username: str, password: str) -> None:
     assert "access_token" not in respuesta.json()
 
 
+def _crear_guest(cliente: TestClient) -> None:
+    """Crea la cuenta de invitado que usan las pruebas de permisos."""
+    _login(cliente, *ADMIN)
+    _borrar_guest(cliente)
+    creado = cliente.post(
+        "/api/usuarios/",
+        json={
+            "username": USUARIO_GUEST_ACCESO,
+            "password": CLAVE_PRUEBA,
+            "role": "guest",
+        },
+    )
+    assert creado.status_code == 200, creado.text
+
+
+def _borrar_guest(cliente: TestClient) -> None:
+    """Deja la base como estaba: la cuenta la crean varias pruebas."""
+    _login(cliente, *ADMIN)
+    cliente.delete(f"/api/usuarios/{USUARIO_GUEST_ACCESO}")
+
+
 def _historial(cliente: TestClient, hbl: str) -> list:
     respuesta = cliente.get(f"/api/manifiestos/historial/{hbl}")
     assert respuesta.status_code == 200, respuesta.text
@@ -610,16 +631,7 @@ def test_las_pantallas_de_rutas_son_solo_del_admin(cliente):
         assert respuesta.status_code == 200, f"{url}: {respuesta.text}"
 
     # Cuenta de invitado: la misma que usa el resto de pruebas de acceso.
-    cliente.delete(f"/api/usuarios/{USUARIO_GUEST_ACCESO}")
-    creado = cliente.post(
-        "/api/usuarios/",
-        json={
-            "username": USUARIO_GUEST_ACCESO,
-            "password": CLAVE_PRUEBA,
-            "role": "guest",
-        },
-    )
-    assert creado.status_code == 200, creado.text
+    _crear_guest(cliente)
 
     try:
         for usuario in (USUARIO_GUEST_ACCESO, USUARIO_MIO_A):
@@ -641,9 +653,8 @@ def test_las_pantallas_de_rutas_son_solo_del_admin(cliente):
             "PROVINCIA-PRUEBA"
         ]
     finally:
-        # La cuenta la crea también otra prueba: se deja la base como estaba.
-        _login(cliente, *ADMIN)
-        cliente.delete(f"/api/usuarios/{USUARIO_GUEST_ACCESO}")
+        # La cuenta la crean varias pruebas: se deja la base como estaba.
+        _borrar_guest(cliente)
 
 
 def test_una_exportacion_rellena_los_extra_de_un_manifiesto_antiguo(cliente, monkeypatch):
@@ -1136,16 +1147,7 @@ def test_un_invitado_no_lee_la_ruta_ni_el_punto_de_salida(cliente):
         respuesta = cliente.get(url, params=params)
         assert respuesta.status_code == 200, f"{url}: {respuesta.text}"
 
-    cliente.delete(f"/api/usuarios/{USUARIO_GUEST_ACCESO}")
-    creado = cliente.post(
-        "/api/usuarios/",
-        json={
-            "username": USUARIO_GUEST_ACCESO,
-            "password": CLAVE_PRUEBA,
-            "role": "guest",
-        },
-    )
-    assert creado.status_code == 200, creado.text
+    _crear_guest(cliente)
 
     try:
         _login(cliente, USUARIO_GUEST_ACCESO, CLAVE_PRUEBA)
@@ -1160,9 +1162,8 @@ def test_un_invitado_no_lee_la_ruta_ni_el_punto_de_salida(cliente):
         )
         assert salida.status_code == 403, salida.text
     finally:
-        # La cuenta la crea también otra prueba: se deja la base como estaba.
-        _login(cliente, *ADMIN)
-        cliente.delete(f"/api/usuarios/{USUARIO_GUEST_ACCESO}")
+        # La cuenta la crean varias pruebas: se deja la base como estaba.
+        _borrar_guest(cliente)
 
 
 def test_las_tarifas_son_solo_del_admin(cliente):
@@ -1172,24 +1173,14 @@ def test_las_tarifas_son_solo_del_admin(cliente):
     _login(cliente, *ADMIN)
     assert cliente.get("/api/tarifas").status_code == 200
 
-    cliente.delete(f"/api/usuarios/{USUARIO_GUEST_ACCESO}")
-    creado = cliente.post(
-        "/api/usuarios/",
-        json={
-            "username": USUARIO_GUEST_ACCESO,
-            "password": CLAVE_PRUEBA,
-            "role": "guest",
-        },
-    )
-    assert creado.status_code == 200, creado.text
+    _crear_guest(cliente)
 
     try:
         _login(cliente, USUARIO_GUEST_ACCESO, CLAVE_PRUEBA)
         assert cliente.get("/api/tarifas").status_code == 403
     finally:
-        # La cuenta la crea también otra prueba: se deja la base como estaba.
-        _login(cliente, *ADMIN)
-        cliente.delete(f"/api/usuarios/{USUARIO_GUEST_ACCESO}")
+        # La cuenta la crean varias pruebas: se deja la base como estaba.
+        _borrar_guest(cliente)
 
 
 def test_el_invitado_ve_el_estado_pero_no_quien_lo_cambio(cliente):
@@ -1203,16 +1194,7 @@ def test_el_invitado_ve_el_estado_pero_no_quien_lo_cambio(cliente):
     assert cambio.status_code == 200, cambio.text
     assert _historial(cliente, HBL_INVITADO)[0]["usuario"] == ADMIN[0]
 
-    cliente.delete(f"/api/usuarios/{USUARIO_GUEST_ACCESO}")
-    creado = cliente.post(
-        "/api/usuarios/",
-        json={
-            "username": USUARIO_GUEST_ACCESO,
-            "password": CLAVE_PRUEBA,
-            "role": "guest",
-        },
-    )
-    assert creado.status_code == 200, creado.text
+    _crear_guest(cliente)
 
     try:
         _login(cliente, USUARIO_GUEST_ACCESO, CLAVE_PRUEBA)
@@ -1222,25 +1204,14 @@ def test_el_invitado_ve_el_estado_pero_no_quien_lo_cambio(cliente):
         assert historial[0]["fecha_hora"]
         assert "usuario" not in historial[0]
     finally:
-        # La cuenta la crea también otra prueba: se deja la base como estaba.
-        _login(cliente, *ADMIN)
-        cliente.delete(f"/api/usuarios/{USUARIO_GUEST_ACCESO}")
+        # La cuenta la crean varias pruebas: se deja la base como estaba.
+        _borrar_guest(cliente)
 
 
 def test_solo_el_admin_cambia_el_estado(cliente):
     # El invitado consulta los registros, pero cambiar el estado es del admin.
     # Se prueban el cambio de uno y el masivo, que hacen lo mismo.
-    _login(cliente, *ADMIN)
-    cliente.delete(f"/api/usuarios/{USUARIO_GUEST_ACCESO}")
-    creado = cliente.post(
-        "/api/usuarios/",
-        json={
-            "username": USUARIO_GUEST_ACCESO,
-            "password": CLAVE_PRUEBA,
-            "role": "guest",
-        },
-    )
-    assert creado.status_code == 200, creado.text
+    _crear_guest(cliente)
 
     try:
         _login(cliente, USUARIO_GUEST_ACCESO, CLAVE_PRUEBA)
@@ -1257,9 +1228,83 @@ def test_solo_el_admin_cambia_el_estado(cliente):
             respuesta = cliente.post(url, json=cuerpo)
             assert respuesta.status_code == 403, f"invitado {url}: {respuesta.text}"
     finally:
-        # La cuenta la crea también otra prueba: se deja la base como estaba.
-        _login(cliente, *ADMIN)
-        cliente.delete(f"/api/usuarios/{USUARIO_GUEST_ACCESO}")
+        # La cuenta la crean varias pruebas: se deja la base como estaba.
+        _borrar_guest(cliente)
 
     # El invitado no dejó ningún cambio en el historial.
     assert _historial(cliente, HBL_ESTADO_INVITADO) == []
+
+
+def _dependencias(depend):
+    """Recorre el árbol de dependencias de una ruta y devuelve sus funciones."""
+    for sub in depend.dependencies:
+        yield sub.call
+        yield from _dependencias(sub)
+
+
+def _rutas_del_api(rutas, prefijo=""):
+    """Todas las rutas del API, con su método y sus dependencias.
+
+    FastAPI guarda cada `include_router` en un contenedor, así que hay que
+    entrar en él: recorrer `app.routes` a secas solo vería las rutas sueltas.
+    """
+    from fastapi.routing import APIRoute
+
+    for ruta in rutas:
+        if isinstance(ruta, APIRoute):
+            yield prefijo + ruta.path, ruta.methods, ruta.dependant
+            continue
+
+        candidatos = getattr(ruta, "effective_candidates", None)
+        if not candidatos:
+            continue
+        for contexto in candidatos():
+            if getattr(contexto, "effective_candidates", None):
+                # Un router dentro de otro: se sigue bajando.
+                yield from _rutas_del_api([contexto], prefijo)
+            else:
+                yield contexto.path, contexto.methods, contexto.dependant
+
+
+def test_todas_las_rutas_limitan_el_rol():
+    """Ninguna ruta del API sale sin comprobar el rol.
+
+    Las públicas y documentadas son solo estas: la raíz, /health, el login y
+    el logout (no llevan token por definición) y las páginas que genera
+    FastAPI para la documentación. Si alguien añade un endpoint sin
+    dependencia, esta prueba lo nombra.
+    """
+    publicas = {
+        "/",
+        "/health",
+        "/api/auth/login",
+        "/api/auth/logout",
+        "/openapi.json",
+        "/docs",
+        "/docs/oauth2-redirect",
+        "/redoc",
+    }
+    # Cualquiera de estas ya limita quién entra; `verificar_lector` vale como
+    # mínimo porque al menos exige un token.
+    con_rol = {
+        rutas_manifiestos.verificar_admin,
+        rutas_manifiestos.verificar_lector,
+        rutas_manifiestos.verificar_admin_o_guest,
+        rutas_manifiestos.verificar_repartidor,
+    }
+
+    abiertas = []
+    revisadas = 0
+    for camino, metodos, dependant in _rutas_del_api(app.routes):
+        # El camino puede llevar prefijo repetido si se anida: se compara el
+        # final, que es lo que importa aquí.
+        if camino in publicas:
+            continue
+        revisadas += 1
+        if not any(llamada in con_rol for llamada in _dependencias(dependant)):
+            abiertas.append(f"{','.join(sorted(metodos))} {camino}")
+
+    # Si el recorrido fallase, la lista saldría vacía y la prueba no probaría
+    # nada: se exige que vea prácticamente todo el API.
+    assert revisadas > 40, f"Solo se revisaron {revisadas} rutas"
+    assert abiertas == [], "Rutas sin comprobación de rol: " + ", ".join(abiertas)

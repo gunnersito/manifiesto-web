@@ -272,6 +272,11 @@ def init_db():
         "CREATE INDEX IF NOT EXISTS idx_asignaciones_manifiesto "
         "ON asignaciones_repartidor (manifiesto_id, provincia)"
     )
+    # Mi ruta pregunta por manifiesto y repartidor (ver provincias_de_repartidor).
+    cursor.execute(
+        "CREATE INDEX IF NOT EXISTS idx_asignaciones_repartidor "
+        "ON asignaciones_repartidor (manifiesto_id, repartidor)"
+    )
 
     # Caché de coordenadas: una fila por dirección consultada, compartida entre
     # manifiestos para no geocodificar dos veces la misma dirección.

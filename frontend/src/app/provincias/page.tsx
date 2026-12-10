@@ -142,8 +142,11 @@ function ResumenProvincias({ manifiestoId, metadata, busquedaInicial = "", estad
   const [error, setError] = useState<string | null>(null);
   const [haBuscado, setHaBuscado] = useState(Boolean(busquedaInicial || estadoInicial));
   const [paradasBuscadas, setParadasBuscadas] = useState<any[] | null>(null);
-  // Solo el admin exporta: una cuenta de reparto o de invitado no ve el botón.
-  const [esAdmin, setEsAdmin] = useState(false);
+  // El admin y el invitado exportan el manifiesto. El reparto tiene su propio
+  // Excel completo (filtrado por sus provincias) en Exportar.
+  const [rol, setRol] = useState("");
+  const puedeExportar = rol === "admin" || rol === "guest";
+  const esAdmin = rol === "admin";
 
   const temporizador = useRef<ReturnType<typeof setTimeout> | null>(null);
   const filtrosAplicados = useRef<[string, string]>(["", ""]);
@@ -187,7 +190,7 @@ function ResumenProvincias({ manifiestoId, metadata, busquedaInicial = "", estad
   const aplicarFiltrosDiferido = useEffectEvent(() => { void aplicarFiltros(); });
 
   useEffect(() => {
-    setEsAdmin(Cookies.get("role") === "admin");
+    setRol(Cookies.get("role") || "");
   }, []);
 
   // Al volver de una provincia recuperamos su búsqueda desde la URL (una sola vez, al montar).
@@ -253,7 +256,7 @@ function ResumenProvincias({ manifiestoId, metadata, busquedaInicial = "", estad
               <CheckCircle className="w-6 h-6 text-green-600" />
               <h2 className="text-xl font-semibold text-slate-900">{metadata.nombre_archivo}</h2>
             </div>
-            {esAdmin && (
+            {puedeExportar && (
               <button
                 onClick={async () => {
                   try {
@@ -353,8 +356,11 @@ function DetalleProvincia({ provincia, manifiestoId, metadata, busquedaInicial =
   const [estadoFiltro, setEstadoFiltro] = useState(estadoInicial);
   const [ubicacionFiltro, setUbicacionFiltro] = useState("");
   const [cargandoFiltro, setCargandoFiltro] = useState(false);
-  // Las exportaciones de una provincia también son solo del admin.
-  const [esAdmin, setEsAdmin] = useState(false);
+  // El admin y el invitado exportan el manifiesto de la provincia; la hoja de
+  // ruta y el desglose por municipios son solo del admin.
+  const [rol, setRol] = useState("");
+  const puedeExportar = rol === "admin" || rol === "guest";
+  const esAdmin = rol === "admin";
 
   const temporizador = useRef<ReturnType<typeof setTimeout> | null>(null);
   const filtrosAplicados = useRef<[string, string]>(["", ""]);
@@ -368,7 +374,7 @@ function DetalleProvincia({ provincia, manifiestoId, metadata, busquedaInicial =
   };
 
   useEffect(() => {
-    setEsAdmin(Cookies.get("role") === "admin");
+    setRol(Cookies.get("role") || "");
   }, []);
 
   useEffect(() => {
@@ -496,7 +502,7 @@ function DetalleProvincia({ provincia, manifiestoId, metadata, busquedaInicial =
               <h2 className="text-2xl font-bold text-slate-900">{paradas.provincia}</h2>
             </div>
 
-            {esAdmin && (
+            {puedeExportar && (
             <details className="group relative">
               <summary className="list-none cursor-pointer inline-flex items-center gap-2 bg-primary hover:bg-primary/90 text-white text-sm font-medium px-4 py-2 rounded-lg transition-colors select-none">
                 <Download className="w-4 h-4" /> <span>Descargar</span>
@@ -506,12 +512,16 @@ function DetalleProvincia({ provincia, manifiestoId, metadata, busquedaInicial =
                 <button onClick={() => exportarProvinciaPorId(manifiestoId, paradas.provincia, metadata?.nombre_archivo || "")} className="w-full text-left px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-3">
                   <Download className="w-4 h-4 text-slate-500" /> Exportar manifiesto
                 </button>
+                {esAdmin && (
                 <button onClick={() => exportarHojaRutaPorId(manifiestoId, paradas.provincia, metadata?.nombre_archivo || "")} className="w-full text-left px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-3">
                   <Truck className="w-4 h-4 text-slate-500" /> Hoja de ruta
                 </button>
+                )}
+                {esAdmin && (
                 <button onClick={() => exportarPorMunicipiosPorId(manifiestoId, paradas.provincia, metadata?.nombre_archivo || "")} className="w-full text-left px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-3">
                   <MapPin className="w-4 h-4 text-slate-500" /> Exportar por municipios
                 </button>
+                )}
               </div>
             </details>
             )}

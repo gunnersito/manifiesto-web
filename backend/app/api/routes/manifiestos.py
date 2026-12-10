@@ -84,6 +84,20 @@ def verificar_admin(payload: dict = Depends(_payload_de_peticion)):
 def verificar_lector(payload: dict = Depends(_payload_de_peticion)):
     return payload
 
+def verificar_admin_o_guest(payload: dict = Depends(_payload_de_peticion)):
+    """
+    El "Excel completo" lo bajan el admin y las cuentas de invitado.
+
+    La cuenta de reparto no descarga el manifiesto entero: tiene su propia
+    exportación filtrada por sus provincias asignadas.
+    """
+    if payload.get("role") not in ("admin", "guest"):
+        raise HTTPException(
+            status_code=403,
+            detail="Solo el admin o un invitado pueden descargar esta exportación",
+        )
+    return payload
+
 def verificar_repartidor(payload: dict = Depends(_payload_de_peticion)):
     """
     Exige rol "repartidor" y devuelve el nombre vinculado a la cuenta.
@@ -246,7 +260,7 @@ def _df_exportacion(manifiesto_id: int) -> pd.DataFrame:
 
 @router.post(
     "/exportar-por-id/{manifiesto_id}/{provincia}",
-    dependencies=[Depends(verificar_admin)],
+    dependencies=[Depends(verificar_admin_o_guest)],
 )
 async def exportar_provincia_por_id(manifiesto_id: int, provincia: str):
     df = _df_exportacion(manifiesto_id)
@@ -291,7 +305,7 @@ async def exportar_municipios_por_id(manifiesto_id: int, provincia: str):
 
 @router.post(
     "/exportar-todas-por-id/{manifiesto_id}",
-    dependencies=[Depends(verificar_admin)],
+    dependencies=[Depends(verificar_admin_o_guest)],
 )
 async def exportar_todas_por_id(manifiesto_id: int):
     df = _df_exportacion(manifiesto_id)

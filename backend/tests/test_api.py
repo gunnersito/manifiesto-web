@@ -53,6 +53,7 @@ CLAVE_PRUEBA = "clave-solo-para-pruebas"
 USUARIO_REPARTIDOR = "prueba_repartidor"
 USUARIO_REPARTIDOR_2 = "prueba_repartidor_2"
 USUARIO_GUEST_ACCESO = "prueba_guest_acceso"
+USUARIO_GUEST_EXPORTACION = "prueba_guest_exportacion"
 REPARTIDOR_ACCESO = "Repartidor Prueba Acceso"
 REPARTIDOR_ACCESO_2 = "Repartidor Prueba Acceso 2"
 
@@ -83,6 +84,7 @@ def _borrar_datos_de_prueba():
         USUARIO_REPARTIDOR,
         USUARIO_REPARTIDOR_2,
         USUARIO_GUEST_ACCESO,
+        USUARIO_GUEST_EXPORTACION,
         USUARIO_MIO_A,
         USUARIO_MIO_B,
     ]
@@ -544,12 +546,39 @@ def test_las_exportaciones_salen_de_la_tabla_hbls(cliente):
     assert resumen["Total Paradas"].iloc[0] == 2
 
 
-def test_las_exportaciones_del_manifiesto_son_solo_para_el_admin(cliente):
-    # Con sesión de repartidor no se baja el manifiesto entero: solo el admin
-    # exporta, y el repartidor tiene su propia descarga filtrada.
+def test_el_excel_completo_lo_bajan_admin_y_guest_y_no_el_reparto(cliente):
+    # El invitado baja el Excel completo de todas las provincias y el de una
+    # provincia. La hoja de ruta y el desglose por municipios siguen siendo
+    # solo del admin, y el reparto tiene su propia descarga filtrada.
     manifiesto_id, _, _ = _preparar_dos_repartidores(cliente)
-    _login(cliente, USUARIO_MIO_A, CLAVE_PRUEBA)
 
+    _login(cliente, *ADMIN)
+    cliente.post(
+        "/api/usuarios/",
+        json={
+            "username": USUARIO_GUEST_EXPORTACION,
+            "password": CLAVE_PRUEBA,
+            "role": "guest",
+        },
+    )
+    _login(cliente, USUARIO_GUEST_EXPORTACION, CLAVE_PRUEBA)
+
+    todas = cliente.post(f"/api/manifiestos/exportar-todas-por-id/{manifiesto_id}")
+    assert todas.status_code == 200, todas.text
+    assert todas.content[:2] == b"PK"
+    provincia = cliente.post(
+        f"/api/manifiestos/exportar-por-id/{manifiesto_id}/PROVINCIA-PRUEBA"
+    )
+    assert provincia.status_code == 200, provincia.text
+
+    for url in (
+        f"/api/manifiestos/exportar-ruta-por-id/{manifiesto_id}/PROVINCIA-PRUEBA",
+        f"/api/manifiestos/exportar-municipios-por-id/{manifiesto_id}/PROVINCIA-PRUEBA",
+    ):
+        respuesta = cliente.post(url)
+        assert respuesta.status_code == 403, url
+
+    _login(cliente, USUARIO_MIO_A, CLAVE_PRUEBA)
     for url in (
         f"/api/manifiestos/exportar-por-id/{manifiesto_id}/PROVINCIA-PRUEBA",
         f"/api/manifiestos/exportar-ruta-por-id/{manifiesto_id}/PROVINCIA-PRUEBA",

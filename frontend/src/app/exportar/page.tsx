@@ -1,6 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import Cookies from "js-cookie";
 import Link from "next/link";
 import AutocompleteUbicacion from "@/components/AutocompleteUbicacion";
 import { LoadingModal } from "@/components/ui/loading-modal";
@@ -18,6 +19,7 @@ import {
 } from "lucide-react";
 import { useManifiesto } from "@/contexts/ManifiestoContext";
 import {
+  descargarMiManifiestoExcel,
   exportarProvinciaPorId,
   exportarHojaRutaPorId,
   exportarPorMunicipiosPorId,
@@ -26,6 +28,11 @@ import {
 
 export default function ExportarPage() {
   const [menuAbierto, setMenuAbierto] = useState(false);
+  // El admin exporta todo. El invitado baja el Excel completo. El reparto solo
+  // baja el Excel completo de sus provincias asignadas.
+  const [rol, setRol] = useState("");
+  const esAdmin = rol === "admin";
+  const esRepartidor = rol === "repartidor";
   const router = useRouter();
   const { metadata, manifiestoId, manifiestos, seleccionarManifiesto } = useManifiesto();
 
@@ -34,6 +41,10 @@ export default function ExportarPage() {
     const numB = parseInt(b.nombre_archivo.replace(/\D/g, "")) || 0;
     return numA - numB;
   });
+
+  useEffect(() => {
+    setRol(Cookies.get("role") || "");
+  }, []);
 
   const [provinciaSel, setProvinciaSel] = useState<string>("");
   const [exportando, setExportando] = useState<string | null>(null);
@@ -46,7 +57,13 @@ export default function ExportarPage() {
     try {
       await fn();
     } catch (err: any) {
-      setError(err.message || "Error al exportar. Puede que el servidor esté tardando mucho, intenta de nuevo.");
+      // El reparto solo baja lo suyo: un 404 significa que no tiene nada asignado.
+      const estado = err?.response?.status;
+      setError(
+        esRepartidor && estado === 404
+          ? "No tienes provincias asignadas en este manifiesto."
+          : err.message || "Error al exportar. Puede que el servidor esté tardando mucho, intenta de nuevo."
+      );
     } finally {
       setExportando(null);
     }
@@ -143,13 +160,15 @@ export default function ExportarPage() {
                   </div>
                   <div className="flex-1">
                     <h2 className="text-lg font-semibold text-slate-900 mb-1">
-                      Exportar todas las provincias
+                      {esRepartidor ? "Tu Excel completo" : "Exportar todas las provincias"}
                     </h2>
                     <p className="text-sm text-slate-600 mb-4">
-                      Genera un Excel con una hoja por provincia ({metadata.total_provincias} en total), más una hoja de resumen general.
+                      {esRepartidor
+                        ? "Genera un Excel con una hoja por cada una de tus provincias asignadas, más una hoja de resumen general."
+                        : `Genera un Excel con una hoja por provincia (${metadata.total_provincias} en total), más una hoja de resumen general.`}
                     </p>
                     <button
-                      onClick={() => handleExportar("todas", () => exportarTodasProvinciasPorId(manifiestoId!, metadata?.nombre_archivo || `manifiesto_${manifiestoId}`))}
+                      onClick={() => handleExportar("todas", () => esRepartidor ? descargarMiManifiestoExcel(manifiestoId!) : exportarTodasProvinciasPorId(manifiestoId!, metadata?.nombre_archivo || `manifiesto_${manifiestoId}`))}
                       disabled={exportando !== null}
                       className="inline-flex items-center gap-2 bg-primary hover:bg-primary/90 disabled:bg-slate-300 text-white text-sm font-medium px-5 py-2.5 rounded-lg transition-colors"
                     >
@@ -170,7 +189,8 @@ export default function ExportarPage() {
               </div>
             )}
 
-            {/* Bloque 2: Por provincia */}
+            {/* Bloque 2: Por provincia. El reparto no baja una provincia suelta. */}
+            {!esRepartidor && (
             <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
               <div className="flex items-start gap-4 mb-6">
                 <div className="w-12 h-12 bg-green-100 rounded-lg flex items-center justify-center flex-shrink-0">
@@ -181,7 +201,9 @@ export default function ExportarPage() {
                     Exportar por provincia
                   </h2>
                   <p className="text-sm text-slate-600">
-                    Selecciona una provincia y descarga su manifiesto, hoja de ruta o por municipios.
+                    {esAdmin
+                      ? "Selecciona una provincia y descarga su manifiesto, hoja de ruta o por municipios."
+                      : "Selecciona una provincia y descarga su manifiesto completo."}
                   </p>
                 </div>
               </div>
@@ -200,7 +222,7 @@ export default function ExportarPage() {
               </div>
 
               {provinciaSel && (
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mt-6 pt-6 border-t border-slate-200">
+                <div className={`grid grid-cols-1 gap-3 mt-6 pt-6 border-t border-slate-200 ${esAdmin ? "md:grid-cols-3" : ""}`}>
                   <button
                     onClick={() => handleExportar("manifiesto", () => exportarProvinciaPorId(manifiestoId!, provinciaSel, metadata?.nombre_archivo || ""))}
                     disabled={exportando !== null}
@@ -214,6 +236,7 @@ export default function ExportarPage() {
                     {exportando === "manifiesto" && <Loader2 className="w-4 h-4 animate-spin text-primary" />}
                   </button>
 
+                  {esAdmin && (
                   <button
                     onClick={() => handleExportar("ruta", () => exportarHojaRutaPorId(manifiestoId!, provinciaSel, metadata?.nombre_archivo || ""))}
                     disabled={exportando !== null}
@@ -226,7 +249,9 @@ export default function ExportarPage() {
                     </div>
                     {exportando === "ruta" && <Loader2 className="w-4 h-4 animate-spin text-green-600" />}
                   </button>
+                  )}
 
+                  {esAdmin && (
                   <button
                     onClick={() => handleExportar("municipios", () => exportarPorMunicipiosPorId(manifiestoId!, provinciaSel, metadata?.nombre_archivo || ""))}
                     disabled={exportando !== null}
@@ -239,9 +264,11 @@ export default function ExportarPage() {
                     </div>
                     {exportando === "municipios" && <Loader2 className="w-4 h-4 animate-spin text-purple-600" />}
                   </button>
+                  )}
                 </div>
               )}
             </div>
+            )}
 
             {/* Tip */}
             <div className="bg-primary/5 border border-primary/20 rounded-lg p-4 text-sm text-slate-700 flex items-start gap-2">

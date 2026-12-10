@@ -419,10 +419,24 @@ async def hbls_registros_globales(
     return obtener_hbls(manifiesto_id, pagina=pagina, por_pagina=por_pagina, busqueda=busqueda, estado=estado, provincia=provincia, municipio=municipio, direccion=direccion)
 
 @router.get("/historial/{hbl}")
-async def historial_hbl(hbl: str, limite: int = 50):
-    """Cambios de estado de un HBL, con el usuario que los hizo."""
+async def historial_hbl(
+    hbl: str,
+    limite: int = 50,
+    payload: dict = Depends(verificar_lector),
+):
+    """Cambios de estado de un HBL, del más reciente al más antiguo.
+
+    Quién hizo cada cambio es dato del admin: el invitado y el reparto ven el
+    estado y la fecha, sin el usuario que lo cambió.
+    """
     limite = max(1, min(limite, 200))
-    return {"hbl": hbl, "historial": obtener_historial(hbl, limite)}
+    historial = obtener_historial(hbl, limite)
+    if payload.get("role") != "admin":
+        historial = [
+            {"estado": cambio["estado"], "fecha_hora": cambio["fecha_hora"]}
+            for cambio in historial
+        ]
+    return {"hbl": hbl, "historial": historial}
 
 @router.get("/{manifiesto_id}/hbls")
 async def hbls_endpoint_filtrado(

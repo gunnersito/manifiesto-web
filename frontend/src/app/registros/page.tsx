@@ -732,9 +732,13 @@ function FilaRegistro({ hbl }: { hbl: HBLRegistro }) {
                     </span>
                     <span className="text-[11px] text-slate-500">{cambio.fecha_hora}</span>
                   </div>
-                  <div className="mt-1 text-xs text-slate-700">
-                    {cambio.usuario || "—"}
-                  </div>
+                  {/* Al invitado no le llega quién lo cambió: sin usuario,
+                      solo se muestran el estado y la fecha. */}
+                  {cambio.usuario && (
+                    <div className="mt-1 text-xs text-slate-700">
+                      {cambio.usuario}
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>

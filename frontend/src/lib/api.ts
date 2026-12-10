@@ -78,7 +78,8 @@ export async function actualizarEstadosMasivos(
 
 export interface CambioEstado {
   estado: string;
-  usuario: string;
+  // Quién lo cambió solo llega al admin; al invitado no se le envía.
+  usuario?: string;
   fecha_hora: string;
 }
 

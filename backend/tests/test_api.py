@@ -46,6 +46,7 @@ HBL_DEDUPE = "PRUEBA-HISTORIAL-DEDUPE"
 HBL_MASIVO_A = "PRUEBA-HISTORIAL-MASIVO-A"
 HBL_MASIVO_B = "PRUEBA-HISTORIAL-MASIVO-B"
 HBL_ENRIQUECIDO = "PRUEBA-HISTORIAL-ENRIQUECIDO"
+HBL_INVITADO = "PRUEBA-HISTORIAL-INVITADO"
 USUARIO_PRUEBA = "prueba_historial"
 CLAVE_PRUEBA = "clave-solo-para-pruebas"
 
@@ -78,7 +79,14 @@ def cliente():
 
 def _borrar_datos_de_prueba():
     """Deja limpias las filas que crean estas pruebas (CI y ejecuciones locales)."""
-    hbls = [HBL_USUARIO, HBL_DEDUPE, HBL_MASIVO_A, HBL_MASIVO_B, HBL_ENRIQUECIDO]
+    hbls = [
+        HBL_USUARIO,
+        HBL_DEDUPE,
+        HBL_MASIVO_A,
+        HBL_MASIVO_B,
+        HBL_ENRIQUECIDO,
+        HBL_INVITADO,
+    ]
     usuarios = [
         USUARIO_PRUEBA,
         USUARIO_REPARTIDOR,
@@ -208,6 +216,8 @@ def test_el_historial_guarda_el_usuario_del_token(cliente):
     )
     assert respuesta.status_code == 200, respuesta.text
 
+    # El invitado no recibe el usuario: la prueba lee el historial como admin.
+    _login(cliente, *ADMIN)
     historial = _historial(cliente, HBL_USUARIO)
     assert len(historial) == 1
     assert historial[0]["usuario"] == USUARIO_PRUEBA
@@ -1183,6 +1193,41 @@ def test_las_tarifas_son_solo_del_admin(cliente):
     try:
         _login(cliente, USUARIO_GUEST_ACCESO, CLAVE_PRUEBA)
         assert cliente.get("/api/tarifas").status_code == 403
+    finally:
+        # La cuenta la crea también otra prueba: se deja la base como estaba.
+        _login(cliente, *ADMIN)
+        cliente.delete(f"/api/usuarios/{USUARIO_GUEST_ACCESO}")
+
+
+def test_el_invitado_ve_el_estado_pero_no_quien_lo_cambio(cliente):
+    # Quién cambia cada estado es una cuenta interna. El invitado sigue viendo
+    # los cambios y sus fechas en Registros, pero no el usuario que los hizo.
+    _login(cliente, *ADMIN)
+    cambio = cliente.post(
+        "/api/manifiestos/estado",
+        json={"hbl": HBL_INVITADO, "estado": "Despachada"},
+    )
+    assert cambio.status_code == 200, cambio.text
+    assert _historial(cliente, HBL_INVITADO)[0]["usuario"] == ADMIN[0]
+
+    cliente.delete(f"/api/usuarios/{USUARIO_GUEST_ACCESO}")
+    creado = cliente.post(
+        "/api/usuarios/",
+        json={
+            "username": USUARIO_GUEST_ACCESO,
+            "password": CLAVE_PRUEBA,
+            "role": "guest",
+        },
+    )
+    assert creado.status_code == 200, creado.text
+
+    try:
+        _login(cliente, USUARIO_GUEST_ACCESO, CLAVE_PRUEBA)
+        historial = _historial(cliente, HBL_INVITADO)
+        assert len(historial) == 1
+        assert historial[0]["estado"] == "Despachada"
+        assert historial[0]["fecha_hora"]
+        assert "usuario" not in historial[0]
     finally:
         # La cuenta la crea también otra prueba: se deja la base como estaba.
         _login(cliente, *ADMIN)

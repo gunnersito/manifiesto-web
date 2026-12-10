@@ -1314,6 +1314,109 @@ def test_el_invitado_baja_el_excel_sin_importes(cliente):
         _borrar_guest(cliente)
 
 
+HASH_MANIFIESTO_COPIA = "hash-prueba-invitado-copia"
+
+
+def _duplicar_manifiesto(manifiesto_id: int, hash_archivo: str) -> int:
+    """Copia un manifiesto y sus HBL con otro hash, para tener dos."""
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                "DELETE FROM manifiestos WHERE hash_archivo = %s", (hash_archivo,)
+            )
+            cursor.execute(
+                """
+                INSERT INTO manifiestos (
+                    nombre_archivo, hash_archivo, fecha_subida, total_filas,
+                    total_provincias, total_paradas, total_bultos, resumen_json
+                )
+                SELECT 'copia.xlsx', %s, fecha_subida, total_filas,
+                       total_provincias, total_paradas, total_bultos, resumen_json
+                FROM manifiestos WHERE id = %s
+                RETURNING id
+                """,
+                (hash_archivo, manifiesto_id),
+            )
+            copia_id = cursor.fetchone()[0]
+            cursor.execute(
+                """
+                INSERT INTO hbls (
+                    manifiesto_id, hbl, provincia, municipio, direccion,
+                    remitente, destinatario, telefono, contenido,
+                    bultos, peso, parada, datos_extra
+                )
+                SELECT %s, hbl, provincia, municipio, direccion, remitente,
+                       destinatario, telefono, contenido, bultos, peso, parada,
+                       datos_extra
+                FROM hbls WHERE manifiesto_id = %s
+                """,
+                (copia_id, manifiesto_id),
+            )
+        conn.commit()
+        return copia_id
+    finally:
+        conn.close()
+
+
+def test_el_invitado_lee_todos_los_manifiestos_y_los_exporta(cliente):
+    # El invitado es el intermediario entre el admin y el reparto: por ahora
+    # lee todos los manifiestos y todos sus HBL, y los exporta. Lo que no hace
+    # es cambiarlos (ver las pruebas de permisos de estado).
+    _login(cliente, *ADMIN)
+    primero = _crear_manifiesto_con_paradas()
+    segundo = _duplicar_manifiesto(primero, HASH_MANIFIESTO_COPIA)
+    assert primero != segundo
+
+    _crear_guest(cliente)
+    try:
+        _login(cliente, USUARIO_GUEST_ACCESO, CLAVE_PRUEBA)
+
+        lista = cliente.get("/api/manifiestos/lista")
+        assert lista.status_code == 200, lista.text
+        vistos = {m["id"] for m in lista.json()["manifiestos"]}
+        assert {primero, segundo} <= vistos
+
+        # También el listado global de HBL, sin decir de qué manifiesto.
+        globales = cliente.get("/api/manifiestos/hbls")
+        assert globales.status_code == 200, globales.text
+        assert globales.json()["total"] > 0
+
+        for manifiesto_id in (primero, segundo):
+            ficha = cliente.get(f"/api/manifiestos/{manifiesto_id}")
+            assert ficha.status_code == 200, ficha.text
+
+            hbls = cliente.get(
+                f"/api/manifiestos/{manifiesto_id}/hbls"
+            )
+            assert hbls.status_code == 200, hbls.text
+            assert hbls.json()["total"] > 0
+
+            provincia = cliente.post(
+                f"/api/manifiestos/{manifiesto_id}/provincia/PROVINCIA-PRUEBA"
+            )
+            assert provincia.status_code == 200, provincia.text
+
+            for url in (
+                f"/api/manifiestos/exportar-por-id/{manifiesto_id}/PROVINCIA-PRUEBA",
+                f"/api/manifiestos/exportar-todas-por-id/{manifiesto_id}",
+            ):
+                respuesta = cliente.post(url)
+                assert respuesta.status_code == 200, f"{url}: {respuesta.text}"
+                assert respuesta.content[:2] == b"PK"
+    finally:
+        _borrar_guest(cliente)
+        # La copia no la conoce la limpieza general: se borra aquí.
+        conn = get_db_connection()
+        with conn.cursor() as cursor:
+            cursor.execute(
+                "DELETE FROM manifiestos WHERE hash_archivo = %s",
+                (HASH_MANIFIESTO_COPIA,),
+            )
+        conn.commit()
+        conn.close()
+
+
 def _dependencias(depend):
     """Recorre el árbol de dependencias de una ruta y devuelve sus funciones."""
     for sub in depend.dependencies:

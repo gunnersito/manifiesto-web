@@ -39,9 +39,13 @@ class TarifasUpdate(BaseModel):
     cabeceras: Optional[List[CabeceraBase]] = None
 
 
-@router.get("")
+@router.get("", dependencies=[Depends(verificar_admin)])
 def consultar_tarifas():
-    """Precios por parada y cabecera de cada provincia."""
+    """Precios por parada y cabecera de cada provincia. Solo del admin.
+
+    Se configuran en la pantalla de Configuración; las exportaciones calculan
+    los importes en el servidor, así que el resto de roles no los necesitan.
+    """
     return obtener_tarifas()
 
 

@@ -1160,3 +1160,30 @@ def test_un_invitado_no_lee_la_ruta_ni_el_punto_de_salida(cliente):
         # La cuenta la crea también otra prueba: se deja la base como estaba.
         _login(cliente, *ADMIN)
         cliente.delete(f"/api/usuarios/{USUARIO_GUEST_ACCESO}")
+
+
+def test_las_tarifas_son_solo_del_admin(cliente):
+    # Los precios por parada y las cabeceras provinciales se cambian en
+    # Configuración, que es del admin. El invitado no los lee: las
+    # exportaciones los calculan en el servidor.
+    _login(cliente, *ADMIN)
+    assert cliente.get("/api/tarifas").status_code == 200
+
+    cliente.delete(f"/api/usuarios/{USUARIO_GUEST_ACCESO}")
+    creado = cliente.post(
+        "/api/usuarios/",
+        json={
+            "username": USUARIO_GUEST_ACCESO,
+            "password": CLAVE_PRUEBA,
+            "role": "guest",
+        },
+    )
+    assert creado.status_code == 200, creado.text
+
+    try:
+        _login(cliente, USUARIO_GUEST_ACCESO, CLAVE_PRUEBA)
+        assert cliente.get("/api/tarifas").status_code == 403
+    finally:
+        # La cuenta la crea también otra prueba: se deja la base como estaba.
+        _login(cliente, *ADMIN)
+        cliente.delete(f"/api/usuarios/{USUARIO_GUEST_ACCESO}")

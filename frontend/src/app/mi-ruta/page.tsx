@@ -402,6 +402,11 @@ function ListaParadas({ paradas }: { paradas: ParadaRuta[] }) {
                 <span className="font-medium text-slate-900">
                   {parada.direccion}
                 </span>
+                {/* El municipio va resaltado para no confundirlo con los
+                    nombres de remitente y destinatario. */}
+                <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-primary">
+                  {parada.municipio}
+                </span>
                 {/* Solo se consulta: el reparto no cambia estados. */}
                 <EstadoBadge
                   hbl={parada.hbls[0] ?? parada.clave}
@@ -409,18 +414,13 @@ function ListaParadas({ paradas }: { paradas: ParadaRuta[] }) {
                   tamano="xs"
                 />
               </div>
-              <div className="text-xs text-slate-500">
-                {parada.municipio}
-                {parada.destinatario ? ` · ${parada.destinatario}` : ""}
+              <div className="truncate text-xs text-slate-600">
+                Remitente: {parada.remitente || "—"}
+              </div>
+              <div className="truncate text-xs text-slate-500">
+                Destinatario: {parada.destinatario || "—"}
                 {parada.telefono ? ` · ${parada.telefono}` : ""}
               </div>
-              {/* Se enseña para que se vea por qué coincide una búsqueda por
-                  remitente. */}
-              {parada.remitente && (
-                <div className="truncate text-xs text-slate-500">
-                  Remitente: {parada.remitente}
-                </div>
-              )}
               <div className="mt-1 flex flex-wrap items-center gap-1.5">
                 {parada.hbls.map((hbl) => (
                   <span

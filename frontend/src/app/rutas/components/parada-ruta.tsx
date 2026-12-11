@@ -48,24 +48,24 @@ export function ParadaRutaItem({
             {parada.destinatario}
           </p>
         )}
-        <div className="mt-1 flex flex-wrap gap-1">
+        <div className="mt-1 flex flex-wrap items-center gap-1">
           <EstadoBadge hbl={parada.hbls[0] ?? parada.clave} estado={parada.estado} />
           {parada.precision === "municipio" && (
-            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-medium text-amber-800">
+            <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-100 px-2 py-1 text-xs font-medium text-amber-800">
               Ubicación aproximada
             </span>
           )}
           {parada.precision === "manual" && (
-            <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-medium text-sky-800">
+            <span className="inline-flex items-center rounded-full border border-sky-200 bg-sky-100 px-2 py-1 text-xs font-medium text-sky-800">
               Corregida a mano
             </span>
           )}
           {parada.precision === null && (
-            <span className="rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-medium text-red-700">
+            <span className="inline-flex items-center rounded-full border border-red-200 bg-red-100 px-2 py-1 text-xs font-medium text-red-700">
               Sin coordenadas
             </span>
           )}
-          <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-medium text-emerald-800">
+          <span className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-100 px-2 py-1 text-xs font-medium text-emerald-800">
             {parada.tipo === "cabecera" ? "Cabecera" : "Municipio"} ·{" "}
             {usd(parada.precio)} USD
           </span>

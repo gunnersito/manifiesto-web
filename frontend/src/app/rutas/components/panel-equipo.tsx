@@ -9,6 +9,12 @@ import {
 } from "lucide-react";
 import { usd } from "@/lib/formato";
 import type { ResumenRutas } from "@/lib/api";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+} from "@/components/ui/select";
 
 /**
  * Columna izquierda de Rutas: el equipo de reparto y el reparto de los
@@ -153,22 +159,32 @@ export function PanelEquipo({
               con {resumen.paradas_entregadas} entregada(s))
             </span>
             {isAdmin && repartidores.length > 0 && (
-              <label className="flex items-center gap-2 text-xs text-slate-600">
-                Asignar todos a
-                <select
-                  value=""
-                  onChange={(evento) => onElegirParaTodos(evento.target.value)}
+              <div className="flex items-center gap-2 text-xs text-slate-600">
+                <span id="asignar-todos">Asignar todos a</span>
+                <Select
+                  value="__elegir__"
+                  onValueChange={(valor) => {
+                    if (valor) onElegirParaTodos(valor);
+                  }}
                   disabled={asignandoTodos}
-                  className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs text-slate-900 focus:border-primary focus:outline-none disabled:opacity-60"
                 >
-                  <option value="">Elegir…</option>
-                  {repartidores.map((nombre) => (
-                    <option key={nombre} value={nombre}>
-                      {nombre}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  <SelectTrigger
+                    aria-labelledby="asignar-todos"
+                    className="h-9 min-w-40 bg-white px-3 text-sm"
+                  >
+                    {/* No es un valor elegido: la acción se repite cada vez, así
+                        que siempre muestra el mismo texto. */}
+                    <span className="flex-1 text-left">Elegir…</span>
+                  </SelectTrigger>
+                  <SelectContent alignItemWithTrigger={false}>
+                    {repartidores.map((nombre) => (
+                      <SelectItem key={nombre} value={nombre} className="py-2">
+                        {nombre}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
             )}
           </div>
         </div>
@@ -197,21 +213,34 @@ export function PanelEquipo({
                   </td>
                   <td className="px-6 py-2">
                     {isAdmin ? (
-                      <select
-                        value={municipio.repartidor ?? ""}
-                        onChange={(evento) =>
-                          onCambiarAsignacion(municipio.municipio, evento.target.value)
+                      <Select
+                        value={municipio.repartidor ?? "__sin_asignar__"}
+                        onValueChange={(valor) =>
+                          onCambiarAsignacion(
+                            municipio.municipio,
+                            !valor || valor === "__sin_asignar__" ? "" : valor
+                          )
                         }
-                        aria-label={`Repartidor de ${municipio.municipio}`}
-                        className="w-full rounded-md border border-slate-300 px-2 py-1 text-xs text-slate-900 focus:border-primary focus:outline-none"
                       >
-                        <option value="">Sin asignar</option>
-                        {repartidores.map((nombre) => (
-                          <option key={nombre} value={nombre}>
-                            {nombre}
-                          </option>
-                        ))}
-                      </select>
+                        <SelectTrigger
+                          aria-label={`Repartidor de ${municipio.municipio}`}
+                          className="h-9 w-full bg-white px-3 text-xs"
+                        >
+                          <span className="flex-1 text-left">
+                            {municipio.repartidor ?? "Sin asignar"}
+                          </span>
+                        </SelectTrigger>
+                        <SelectContent alignItemWithTrigger={false}>
+                          <SelectItem value="__sin_asignar__" className="py-2">
+                            Sin asignar
+                          </SelectItem>
+                          {repartidores.map((nombre) => (
+                            <SelectItem key={nombre} value={nombre} className="py-2">
+                              {nombre}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                     ) : (
                       <span className="text-xs text-slate-600">
                         {municipio.repartidor ?? "Sin asignar"}

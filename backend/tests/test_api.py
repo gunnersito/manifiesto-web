@@ -1020,6 +1020,41 @@ def test_mi_ruta_solo_trae_lo_asignado_a_la_cuenta(cliente):
     assert len(suya.json()["paradas"]) == 1
 
 
+def _guardar_remitente(manifiesto_id: int, direccion: str, remitente: str) -> None:
+    """Pone un remitente distinto a cada parada del manifiesto de prueba."""
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                "UPDATE hbls SET remitente = %s "
+                "WHERE manifiesto_id = %s AND direccion = %s",
+                (remitente, manifiesto_id, direccion),
+            )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def test_mi_ruta_devuelve_el_remitente_de_cada_parada(cliente):
+    # La pantalla de Mi ruta busca por remitente: si el campo dejara de viajar
+    # en la respuesta, esa búsqueda se quedaría sin datos sin avisar.
+    manifiesto_id, _, _ = _preparar_dos_repartidores(cliente)
+    _guardar_remitente(manifiesto_id, "CALLE 1", "Remitente Uno")
+    _guardar_remitente(manifiesto_id, "CALLE 2", "Remitente Dos")
+
+    _login(cliente, USUARIO_MIO_A, CLAVE_PRUEBA)
+    detalle = cliente.get(
+        "/api/rutas/mios/PROVINCIA-PRUEBA",
+        params={"manifiesto_id": manifiesto_id},
+    )
+    assert detalle.status_code == 200, detalle.text
+    remitentes = {
+        parada["direccion"]: parada["remitente"]
+        for parada in detalle.json()["paradas"]
+    }
+    assert remitentes == {"CALLE 1": "Remitente Uno", "CALLE 2": "Remitente Dos"}
+
+
 def test_el_repartidor_descarga_todas_sus_provincias_en_un_excel(cliente):
     # Un solo archivo con lo que tiene asignado: resumen delante y una hoja por
     # provincia. Nunca incluye provincias de otro repartidor.

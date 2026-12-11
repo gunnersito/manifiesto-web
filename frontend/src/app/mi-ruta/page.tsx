@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useManifiesto } from "@/contexts/ManifiestoContext";
 import { toast } from "sonner";
 import {
@@ -10,7 +10,9 @@ import {
   Loader2,
   MapPin,
   Package,
+  Search,
   Truck,
+  X,
 } from "lucide-react";
 import {
   descargarMiRutaExcel,
@@ -18,10 +20,12 @@ import {
   obtenerMiRuta,
   obtenerMiRutaProvincia,
   type MiRuta,
+  type ParadaRuta,
   type ProvinciaMiRuta,
   type RutaRepartidor,
 } from "@/lib/api";
 import { kg, usd } from "@/lib/formato";
+import { normalizarTexto } from "@/app/rutas/components/utils";
 import { Aviso } from "@/components/ui/aviso";
 import { PageHeader } from "@/components/ui/page-header";
 import {
@@ -40,9 +44,13 @@ export default function MiRutaPage() {
 
   // Provincia desplegada y su ruta ordenada.
   const [abierta, setAbierta] = useState<string | null>(null);
-  const [detalle, setDetalle] = useState<RutaRepartidor | null>(null);
-  const [cargandoDetalle, setCargandoDetalle] = useState(false);
+  const [detalles, setDetalles] = useState<Record<string, RutaRepartidor>>({});
+  const [cargandoDetalle, setCargandoDetalle] = useState<string | null>(null);
   const [descargando, setDescargando] = useState<string | null>(null);
+
+  // Búsqueda por HBL, remitente o destinatario en todas las provincias.
+  const [busqueda, setBusqueda] = useState("");
+  const [cargandoBusqueda, setCargandoBusqueda] = useState(false);
 
   const cargar = useCallback(async () => {
     if (!manifiestoId) {
@@ -73,31 +81,40 @@ export default function MiRutaPage() {
     cargar();
   }, [cargar]);
 
-  // Al cambiar de manifiesto se cierra lo que estuviera desplegado.
+  // Al cambiar de manifiesto se cierra lo que estuviera desplegado y se
+  // borran las paradas ya cargadas: son de otro manifiesto.
   useEffect(() => {
     setAbierta(null);
-    setDetalle(null);
+    setDetalles({});
+    setBusqueda("");
   }, [manifiestoId]);
+
+  const cargarProvincia = useCallback(
+    async (provincia: string) => {
+      if (!manifiestoId) return false;
+      setCargandoDetalle(provincia);
+      try {
+        const datos = await obtenerMiRutaProvincia(manifiestoId, provincia);
+        setDetalles((previos) => ({ ...previos, [provincia]: datos }));
+        return true;
+      } catch {
+        toast.error("No se pudieron cargar las paradas de esa provincia.");
+        return false;
+      } finally {
+        setCargandoDetalle(null);
+      }
+    },
+    [manifiestoId]
+  );
 
   const verParadas = async (provincia: string) => {
     if (abierta === provincia) {
       setAbierta(null);
-      setDetalle(null);
       return;
     }
     setAbierta(provincia);
-    setDetalle(null);
-    if (!manifiestoId) return;
-
-    setCargandoDetalle(true);
-    try {
-      setDetalle(await obtenerMiRutaProvincia(manifiestoId, provincia));
-    } catch {
-      toast.error("No se pudieron cargar las paradas de esa provincia.");
-      setAbierta(null);
-    } finally {
-      setCargandoDetalle(false);
-    }
+    if (detalles[provincia]) return;
+    if (!(await cargarProvincia(provincia))) setAbierta(null);
   };
 
   const descargar = async (provincia: string) => {
@@ -112,6 +129,72 @@ export default function MiRutaPage() {
       setDescargando(null);
     }
   };
+
+  const termino = normalizarTexto(busqueda);
+
+  // Buscar recorre todas las provincias, no solo la desplegada: pide las que
+  // falten y las guarda para no repetir la llamada al escribir otra letra.
+  useEffect(() => {
+    if (!manifiestoId || !miRuta || !termino) return;
+    const faltan = miRuta.provincias
+      .map((provincia) => provincia.provincia)
+      .filter((nombre) => !detalles[nombre]);
+    if (faltan.length === 0) return;
+
+    let cancelado = false;
+    setCargandoBusqueda(true);
+    Promise.all(
+      faltan.map((nombre) =>
+        obtenerMiRutaProvincia(manifiestoId, nombre).then(
+          (datos) => [nombre, datos] as const
+        )
+      )
+    )
+      .then((pares) => {
+        if (cancelado) return;
+        setDetalles((previos) => {
+          const siguientes = { ...previos };
+          for (const [nombre, datos] of pares) siguientes[nombre] = datos;
+          return siguientes;
+        });
+      })
+      .catch(() => {
+        if (!cancelado) {
+          toast.error("No se pudieron cargar todas las paradas para buscar.");
+        }
+      })
+      .finally(() => {
+        if (!cancelado) setCargandoBusqueda(false);
+      });
+
+    return () => {
+      cancelado = true;
+    };
+  }, [manifiestoId, miRuta, termino, detalles]);
+
+  // Paradas de cada provincia que coinciden con la búsqueda.
+  const coincidencias = useMemo(() => {
+    if (!miRuta || !termino) return [];
+    return miRuta.provincias
+      .map((provincia) => {
+        const paradas = detalles[provincia.provincia]?.paradas ?? [];
+        return {
+          provincia: provincia.provincia,
+          total: provincia.paradas,
+          paradas: paradas.filter((parada) =>
+            normalizarTexto(
+              [parada.remitente, parada.destinatario, ...parada.hbls].join(" ")
+            ).includes(termino)
+          ),
+        };
+      })
+      .filter((grupo) => grupo.paradas.length > 0);
+  }, [miRuta, termino, detalles]);
+
+  const totalCoincidencias = coincidencias.reduce(
+    (suma, grupo) => suma + grupo.paradas.length,
+    0
+  );
 
   if (!manifiestoId && !cargando) {
     return (
@@ -180,27 +263,178 @@ export default function MiRutaPage() {
             ))}
           </FilaMetricas>
 
-          <div className="space-y-4">
-            {miRuta.provincias.map((provincia) => (
-              <ProvinciaCard
-                key={provincia.provincia}
-                provincia={provincia}
-                abierta={abierta === provincia.provincia}
-                detalle={
-                  abierta === provincia.provincia ? detalle : null
-                }
-                cargandoDetalle={
-                  abierta === provincia.provincia && cargandoDetalle
-                }
-                descargando={descargando === provincia.provincia}
-                onVerParadas={() => verParadas(provincia.provincia)}
-                onDescargar={() => descargar(provincia.provincia)}
-              />
-            ))}
+          <div className="relative mb-4">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              value={busqueda}
+              onChange={(evento) => setBusqueda(evento.target.value)}
+              placeholder="Buscar por HBL, remitente o destinatario"
+              aria-label="Buscar por HBL, remitente o destinatario"
+              className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-9 text-sm text-slate-900 placeholder:text-slate-400 focus:border-primary focus:outline-none"
+            />
+            {busqueda && (
+              <button
+                type="button"
+                onClick={() => setBusqueda("")}
+                aria-label="Quitar la búsqueda"
+                className="absolute right-3 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
+
+          {termino ? (
+            <ResultadosBusqueda
+              termino={busqueda.trim()}
+              cargando={cargandoBusqueda}
+              coincidencias={coincidencias}
+              total={totalCoincidencias}
+              onLimpiar={() => setBusqueda("")}
+            />
+          ) : (
+            <div className="space-y-4">
+              {miRuta.provincias.map((provincia) => (
+                <ProvinciaCard
+                  key={provincia.provincia}
+                  provincia={provincia}
+                  abierta={abierta === provincia.provincia}
+                  detalle={
+                    abierta === provincia.provincia
+                      ? detalles[provincia.provincia] ?? null
+                      : null
+                  }
+                  cargandoDetalle={cargandoDetalle === provincia.provincia}
+                  descargando={descargando === provincia.provincia}
+                  onVerParadas={() => verParadas(provincia.provincia)}
+                  onDescargar={() => descargar(provincia.provincia)}
+                />
+              ))}
+            </div>
+          )}
         </>
       )}
     </div>
+  );
+}
+
+/** Paradas que coinciden con la búsqueda, agrupadas por provincia. */
+function ResultadosBusqueda({
+  termino,
+  cargando,
+  coincidencias,
+  total,
+  onLimpiar,
+}: {
+  termino: string;
+  cargando: boolean;
+  coincidencias: { provincia: string; total: number; paradas: ParadaRuta[] }[];
+  total: number;
+  onLimpiar: () => void;
+}) {
+  if (cargando && total === 0) {
+    return (
+      <div className="flex items-center justify-center rounded-2xl border border-slate-200 bg-white p-10 text-sm text-slate-500">
+        <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Buscando en tus
+        provincias…
+      </div>
+    );
+  }
+
+  if (total === 0) {
+    return (
+      <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
+        Ninguna parada coincide con «{termino}».{" "}
+        <button
+          type="button"
+          onClick={onLimpiar}
+          className="font-medium text-primary hover:underline"
+        >
+          Quitar la búsqueda
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-slate-600">
+        {total} parada{total === 1 ? "" : "s"} con «{termino}»
+        {cargando ? " · buscando en el resto de provincias…" : ""}
+      </p>
+      {coincidencias.map((grupo) => (
+        <section
+          key={grupo.provincia}
+          className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
+        >
+          <div className="flex flex-wrap items-center gap-3 border-b border-slate-100 p-4">
+            <MapPin className="h-5 w-5 flex-shrink-0 text-primary" />
+            <h2 className="min-w-0 flex-1 text-base font-semibold text-slate-900">
+              {grupo.provincia}
+            </h2>
+            <span className="text-xs text-slate-500">
+              {grupo.paradas.length} de {grupo.total} parada
+              {grupo.total === 1 ? "" : "s"}
+            </span>
+          </div>
+          <div className="p-4">
+            <ListaParadas paradas={grupo.paradas} />
+          </div>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+/** Lista de paradas en el orden de la ruta. */
+function ListaParadas({ paradas }: { paradas: ParadaRuta[] }) {
+  return (
+    <ol className="space-y-2">
+      {paradas.map((parada) => (
+        <li key={parada.clave} className="rounded-xl border border-slate-200 p-3">
+          <div className="flex items-start gap-3">
+            <span className="mt-0.5 flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary">
+              {parada.orden}
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-medium text-slate-900">
+                  {parada.direccion}
+                </span>
+                {/* Solo se consulta: el reparto no cambia estados. */}
+                <EstadoBadge
+                  hbl={parada.hbls[0] ?? parada.clave}
+                  estado={parada.estado}
+                  tamano="xs"
+                />
+              </div>
+              <div className="text-xs text-slate-500">
+                {parada.municipio}
+                {parada.destinatario ? ` · ${parada.destinatario}` : ""}
+                {parada.telefono ? ` · ${parada.telefono}` : ""}
+              </div>
+              <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                {parada.hbls.map((hbl) => (
+                  <span
+                    key={hbl}
+                    className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-700"
+                  >
+                    {hbl}
+                  </span>
+                ))}
+              </div>
+            </div>
+            <div className="flex-shrink-0 text-right">
+              <div className="text-sm font-semibold text-slate-900">
+                {parada.bultos} bulto{parada.bultos === 1 ? "" : "s"}
+              </div>
+              <div className="text-xs text-slate-500">{usd(parada.precio)}</div>
+            </div>
+          </div>
+        </li>
+      ))}
+    </ol>
   );
 }
 
@@ -310,59 +544,7 @@ function ProvinciaCard({
                   {usd(detalle.importe_entregadas)} a pagar
                 </span>
               </div>
-
-              <ol className="space-y-2">
-                {detalle.paradas.map((parada) => (
-                  <li
-                    key={parada.clave}
-                    className="rounded-xl border border-slate-200 p-3"
-                  >
-                    <div className="flex items-start gap-3">
-                      <span className="mt-0.5 flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary">
-                        {parada.orden}
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-medium text-slate-900">
-                            {parada.direccion}
-                          </span>
-                          {/* Solo se consulta: el reparto no cambia estados. */}
-                          <EstadoBadge
-                            hbl={parada.hbls[0] ?? parada.clave}
-                            estado={parada.estado}
-                            tamano="xs"
-                          />
-                        </div>
-                        <div className="text-xs text-slate-500">
-                          {parada.municipio}
-                          {parada.destinatario
-                            ? ` · ${parada.destinatario}`
-                            : ""}
-                          {parada.telefono ? ` · ${parada.telefono}` : ""}
-                        </div>
-                        <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                          {parada.hbls.map((hbl) => (
-                            <span
-                              key={hbl}
-                              className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-700"
-                            >
-                              {hbl}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                      <div className="flex-shrink-0 text-right">
-                        <div className="text-sm font-semibold text-slate-900">
-                          {parada.bultos} bulto{parada.bultos === 1 ? "" : "s"}
-                        </div>
-                        <div className="text-xs text-slate-500">
-                          {usd(parada.precio)}
-                        </div>
-                      </div>
-                    </div>
-                  </li>
-                ))}
-              </ol>
+              <ListaParadas paradas={detalle.paradas} />
             </>
           )}
         </div>

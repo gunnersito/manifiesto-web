@@ -194,6 +194,9 @@ def _paradas_de_provincia(manifiesto_id: int, provincia: str) -> list[dict]:
                 "direccion": direccion,
                 # La del manifiesto: es la que identifica la parada al corregirla.
                 "direccion_original": direccion,
+                "remitente": _primer_texto(grupo["Nombre y Apellidos del REMITENTE:"])
+                if "Nombre y Apellidos del REMITENTE:" in grupo.columns
+                else "",
                 "destinatario": _primer_texto(
                     grupo["Nombre y Apellidos del DESTINATARIO:"]
                 ),

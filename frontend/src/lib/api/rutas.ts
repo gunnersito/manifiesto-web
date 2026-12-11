@@ -48,6 +48,7 @@ export interface ParadaRuta {
   direccion: string;
   // Dirección tal y como viene en el manifiesto, aunque se haya corregido.
   direccion_original: string;
+  remitente: string;
   destinatario: string;
   telefono: string;
   hbls: string[];

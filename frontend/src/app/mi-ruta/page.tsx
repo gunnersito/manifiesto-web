@@ -414,6 +414,13 @@ function ListaParadas({ paradas }: { paradas: ParadaRuta[] }) {
                 {parada.destinatario ? ` · ${parada.destinatario}` : ""}
                 {parada.telefono ? ` · ${parada.telefono}` : ""}
               </div>
+              {/* Se enseña para que se vea por qué coincide una búsqueda por
+                  remitente. */}
+              {parada.remitente && (
+                <div className="truncate text-xs text-slate-500">
+                  Remitente: {parada.remitente}
+                </div>
+              )}
               <div className="mt-1 flex flex-wrap items-center gap-1.5">
                 {parada.hbls.map((hbl) => (
                   <span

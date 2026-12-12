@@ -171,6 +171,56 @@ test("el invitado consulta los registros y no cambia estados", async ({ page }) 
   await expect(page.getByText("A pagar entregadas")).toHaveCount(0);
 });
 
+// La cuenta de reparto tiene su propia pantalla de descargas. No debe ver los
+// bloques del admin (que bajan todas las provincias) y desde Mi ruta baja su
+// Excel completo. La cuenta la crea `e2e/seed_manifiesto.py`.
+test("el reparto no ve los bloques del admin y baja su Excel", async ({ page }) => {
+  const usuario = process.env.E2E_REPARTIDOR_USER;
+  const clave = process.env.E2E_REPARTIDOR_PASSWORD;
+  test.skip(
+    !usuario || !clave,
+    "Falta la cuenta de reparto: E2E_REPARTIDOR_USER y E2E_REPARTIDOR_PASSWORD"
+  );
+
+  await page.goto("/login");
+  await page.getByPlaceholder("Tu usuario").fill(usuario!);
+  await page.locator('input[type="password"]').fill(clave!);
+  await page.getByRole("button", { name: "Entrar" }).click();
+
+  // Entra directo a su ruta, no al listado de manifiestos.
+  await expect(page).toHaveURL(/\/mi-ruta$/);
+
+  // Exportar: los dos bloques suyos, ninguno del admin.
+  await page.goto("/exportar");
+  await expect(
+    page.getByRole("button", { name: /Descargar Excel de mis provincias/ })
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /Descargar manifiesto completo/ })
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /Descargar Excel completo/ })
+  ).toHaveCount(0);
+  await expect(page.getByText("Exportar todas las provincias")).toHaveCount(0);
+  await expect(page.getByText("Exportar por provincia")).toHaveCount(0);
+
+  // Mi ruta: el botón baja el Excel de todas sus provincias.
+  await page.goto("/mi-ruta");
+  const boton = page.getByRole("button", { name: /Descargar todo el Excel/ });
+  await expect(boton).toBeVisible();
+
+  const [descarga] = await Promise.all([
+    page.waitForEvent("download"),
+    boton.click(),
+  ]);
+
+  expect(descarga.suggestedFilename()).toMatch(/\.xlsx$/);
+  expect(await descarga.failure()).toBeNull();
+  const ruta = await descarga.path();
+  expect(ruta).toBeTruthy();
+  expect((await stat(ruta!)).size).toBeGreaterThan(0);
+});
+
 // La exportación descarga un binario a través del proxy /api: si la cookie no
 // llegase o la respuesta se rompiese, el navegador no recibiría el Excel.
 test("exportación descarga el Excel por el proxy /api", async ({ page }) => {

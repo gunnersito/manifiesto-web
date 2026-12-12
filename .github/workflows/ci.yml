@@ -104,6 +104,9 @@ jobs:
       # Cuenta que usa la prueba de que el invitado no cambia estados.
       E2E_GUEST_USER: invitado
       E2E_GUEST_PASSWORD: clave-solo-para-pruebas
+      # Cuenta que usa la prueba de las descargas del reparto.
+      E2E_REPARTIDOR_USER: reparto
+      E2E_REPARTIDOR_PASSWORD: clave-solo-para-pruebas
       CORS_ORIGINS: http://localhost:3000
       NEXT_TELEMETRY_DISABLED: "1"
     steps:

@@ -36,6 +36,20 @@ HASH_E2E = "e2e-humo"
 USUARIO_GUEST = (os.getenv("E2E_GUEST_USER") or "invitado").strip()
 CLAVE_GUEST = os.getenv("E2E_GUEST_PASSWORD") or "clave-solo-para-pruebas"
 
+# Cuenta de reparto: entra en Mi ruta, tiene provincias asignadas y ve los
+# bloques de descarga que son suyos en Exportar. Se puede cambiar con
+# E2E_REPARTIDOR_USER y E2E_REPARTIDOR_PASSWORD.
+USUARIO_REPARTO = (os.getenv("E2E_REPARTIDOR_USER") or "reparto").strip()
+CLAVE_REPARTO = os.getenv("E2E_REPARTIDOR_PASSWORD") or "clave-solo-para-pruebas"
+NOMBRE_REPARTO = "E2E Reparto"
+
+# (provincia, municipio) que lleva la cuenta de reparto: todas las sembradas,
+# para que su Excel tenga una hoja por provincia.
+MUNICIPIOS_REPARTO = [
+    ("ARTEMISA", "ARTEMISA"),
+    ("GRANMA", "BARTOLOME MASO"),
+]
+
 # (provincia, municipio, dirección, destinatario de la parada, nº de HBLs)
 PARADAS = [
     ("ARTEMISA", "ARTEMISA", "CALLE PRIMERA NO. 100", "E2E PRIMERA UNO", 3),
@@ -63,6 +77,34 @@ def sembrar_guest(cursor) -> None:
                 repartidor = NULL
         """,
         (USUARIO_GUEST, encriptar_password(CLAVE_GUEST)),
+    )
+
+
+def sembrar_reparto(cursor) -> None:
+    """Crea el repartidor y su cuenta, ya vinculados.
+
+    La cuenta necesita las dos filas: el vínculo en `usuarios.repartidor` y la
+    etiqueta en `repartidores`, porque la API descarta vínculos huérfanos.
+    """
+    admin = (os.getenv("ADMIN_USERNAME") or "admin").strip()
+    if USUARIO_REPARTO in (admin, USUARIO_GUEST):
+        print("La cuenta de reparto tiene el mismo nombre que otra: no se crea.")
+        return
+    cursor.execute(
+        "INSERT INTO repartidores (nombre) VALUES (%s) "
+        "ON CONFLICT (nombre) DO NOTHING",
+        (NOMBRE_REPARTO,),
+    )
+    cursor.execute(
+        """
+        INSERT INTO usuarios (username, password, role, repartidor)
+        VALUES (%s, %s, 'repartidor', %s)
+        ON CONFLICT (username) DO UPDATE
+            SET password = EXCLUDED.password,
+                role = 'repartidor',
+                repartidor = EXCLUDED.repartidor
+        """,
+        (USUARIO_REPARTO, encriptar_password(CLAVE_REPARTO), NOMBRE_REPARTO),
     )
 
 
@@ -108,6 +150,7 @@ def main() -> None:
     try:
         with conn.cursor() as cursor:
             sembrar_guest(cursor)
+            sembrar_reparto(cursor)
             cursor.execute("DELETE FROM manifiestos WHERE hash_archivo = %s", (HASH_E2E,))
             cursor.execute(
                 """
@@ -144,6 +187,23 @@ def main() -> None:
                     destinatario, telefono, contenido, parada in filas
                 ],
             )
+
+            # Municipios del repartidor en este manifiesto. Van después de
+            # crear el manifiesto porque la clave ajena los borra con él.
+            execute_batch(
+                cursor,
+                """
+                INSERT INTO asignaciones_repartidor
+                    (manifiesto_id, provincia, municipio, repartidor)
+                VALUES (%s, %s, %s, %s)
+                ON CONFLICT (manifiesto_id, provincia, municipio)
+                DO UPDATE SET repartidor = EXCLUDED.repartidor
+                """,
+                [
+                    (manifiesto_id, provincia, municipio, NOMBRE_REPARTO)
+                    for provincia, municipio in MUNICIPIOS_REPARTO
+                ],
+            )
         conn.commit()
     finally:
         conn.close()
@@ -153,6 +213,7 @@ def main() -> None:
         f"{total_hbls} HBLs, {total_paradas} paradas, {len(resumen)} provincias"
     )
     print(f"Cuenta de invitado: {USUARIO_GUEST}")
+    print(f"Cuenta de reparto: {USUARIO_REPARTO} ({NOMBRE_REPARTO})")
 
 
 if __name__ == "__main__":

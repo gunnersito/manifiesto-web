@@ -46,7 +46,9 @@ api.interceptors.response.use(
       typeof window !== "undefined"
     ) {
       limpiarSesion();
-      window.location.href = "/login";
+      // El aviso dice por qué se vuelve al login: sin él, la pantalla solo
+      // parpadea y no se sabe si la sesión no se guardó o si caducó.
+      window.location.href = "/login?sesion=expirada";
     }
     return Promise.reject(error);
   }

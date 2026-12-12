@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Package } from "lucide-react";
 import { loginRequest } from "@/lib/api";
 
@@ -7,13 +7,37 @@ export default function LoginPage() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [cargando, setCargando] = useState(false);
+
+  // La API manda aquí cuando la cookie de sesión no llegó o caducó. El aviso
+  // explica por qué se vuelve al login en vez de dejar la pantalla muda.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const motivo = new URLSearchParams(window.location.search).get("sesion");
+    if (!motivo) return;
+    setError(
+      motivo === "expirada"
+        ? "La sesión no se guardó o caducó. Entra de nuevo."
+        : "Vuelve a entrar para continuar."
+    );
+    window.history.replaceState({}, "", "/login");
+  }, []);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
 
+    // El teclado del móvil añade espacios al final y a veces una mayúscula
+    // inicial: el usuario se manda sin espacios para que la cuenta coincida.
+    const usuario = username.trim();
+    if (!usuario) {
+      setError("Escribe tu usuario");
+      return;
+    }
+
+    setCargando(true);
     try {
-      const data = await loginRequest(username, password);
+      const data = await loginRequest(usuario, password);
 
       // El token queda en la cookie httpOnly del backend; aquí solo se guardan
       // datos de interfaz. Se borra el token de sesiones anteriores, cuando
@@ -33,6 +57,7 @@ export default function LoginPage() {
         data.role === "repartidor" ? "/mi-ruta" : "/manifiestos";
     } catch (err: any) {
       setError(err.response?.data?.detail || "Error al iniciar sesión");
+      setCargando(false);
     }
   };
 
@@ -54,22 +79,42 @@ export default function LoginPage() {
             </div>
           )}
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">Usuario</label>
+            <label htmlFor="usuario" className="block text-sm font-medium text-slate-700 mb-1">
+              Usuario
+            </label>
             <input
+              id="usuario"
+              name="username"
               type="text"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
+              // En el móvil el teclado pone mayúscula inicial y corrige lo que
+              // se escribe. El usuario distingue mayúsculas, así que se apagan.
+              autoCapitalize="none"
+              autoCorrect="off"
+              autoComplete="username"
+              spellCheck={false}
+              enterKeyHint="next"
               className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
               placeholder="Tu usuario"
               required
             />
           </div>
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">Contraseña</label>
+            <label htmlFor="contrasena" className="block text-sm font-medium text-slate-700 mb-1">
+              Contraseña
+            </label>
             <input
+              id="contrasena"
+              name="password"
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
+              autoCapitalize="none"
+              autoCorrect="off"
+              autoComplete="current-password"
+              spellCheck={false}
+              enterKeyHint="go"
               className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
               placeholder="••••••••"
               required
@@ -77,9 +122,10 @@ export default function LoginPage() {
           </div>
           <button
             type="submit"
-            className="w-full bg-primary hover:bg-primary/90 text-white font-medium py-2.5 rounded-lg transition-colors"
+            disabled={cargando}
+            className="w-full bg-primary hover:bg-primary/90 text-white font-medium py-2.5 rounded-lg transition-colors disabled:opacity-60"
           >
-            Entrar
+            {cargando ? "Entrando…" : "Entrar"}
           </button>
         </form>
       </div>

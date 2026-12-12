@@ -177,10 +177,10 @@ test("el invitado consulta los registros y no cambia estados", async ({ page }) 
 test("el reparto no ve los bloques del admin y baja su Excel", async ({ page }) => {
   const usuario = process.env.E2E_REPARTIDOR_USER;
   const clave = process.env.E2E_REPARTIDOR_PASSWORD;
-  test.skip(
-    !usuario || !clave,
-    "Falta la cuenta de reparto: E2E_REPARTIDOR_USER y E2E_REPARTIDOR_PASSWORD"
-  );
+  // Sin la cuenta la prueba falla, no se salta: si un día la CI deja de pasar
+  // las variables, la comprobación tiene que avisar en vez de quedar en verde.
+  expect(usuario, "Falta E2E_REPARTIDOR_USER").toBeTruthy();
+  expect(clave, "Falta E2E_REPARTIDOR_PASSWORD").toBeTruthy();
 
   await page.goto("/login");
   await page.getByPlaceholder("Tu usuario").fill(usuario!);

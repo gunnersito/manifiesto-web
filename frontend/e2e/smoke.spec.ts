@@ -15,6 +15,46 @@ async function entrar(page: Page) {
   await expect(page).toHaveURL(/\/manifiestos$/);
 }
 
+// Un login correcto tiene que dejar la sesión guardada de verdad. Si la cookie
+// httpOnly desaparece después de entrar (como pasaba en Safari al borrar
+// `token`), la siguiente petición vuelve al login: por eso aquí se mira la
+// cookie recién puesta, se recarga la página y se piden datos por /api.
+test("después de entrar la sesión sigue viva y carga la lista", async ({ page, context }) => {
+  await entrar(page);
+
+  // El login deja dos cookies: `token` (httpOnly, la pone la API) y `sesion`
+  // (la marca el navegador para que el middleware deje pasar).
+  const cookies = await context.cookies();
+  const token = cookies.find((c) => c.name === "token");
+  expect(token, "el login no dejó la cookie httpOnly").toBeTruthy();
+  expect(token!.httpOnly).toBe(true);
+  expect(token!.value).not.toBe("");
+  expect(cookies.some((c) => c.name === "sesion")).toBe(true);
+
+  // La lista ya cargada no basta: al recargar, el middleware y la API vuelven
+  // a pedir la cookie, que es cuando se nota si se perdió.
+  await page.reload();
+  await expect(page).toHaveURL(/\/manifiestos$/);
+  await expect(page.getByText("Mis Manifiestos")).toBeVisible();
+  await expect(page.getByText(/La sesión no se guardó o caducó/)).toHaveCount(0);
+
+  // Datos por el proxy /api desde la propia página: si la cookie no viajase,
+  // la API respondería 401 con «El navegador no envió la cookie de sesión».
+  const estado = await page.evaluate(async () => {
+    const respuesta = await fetch("/api/manifiestos/lista", {
+      credentials: "same-origin",
+    });
+    const cuerpo = await respuesta.json().catch(() => null);
+    return { status: respuesta.status, manifiestos: cuerpo?.manifiestos };
+  });
+  expect(estado.status).toBe(200);
+  expect(Array.isArray(estado.manifiestos)).toBe(true);
+
+  // Y sigue siendo la misma cookie: nadie la borró ni la pisó al entrar.
+  const despues = await context.cookies();
+  expect(despues.find((c) => c.name === "token")?.value).toBe(token!.value);
+});
+
 // Recorrido de humo contra la API y la web reales: sesión, resumen de
 // provincias, HBLs de una parada y segunda página de registros.
 // Los datos los siembra `e2e/seed_manifiesto.py`.

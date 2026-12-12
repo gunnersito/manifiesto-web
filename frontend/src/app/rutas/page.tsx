@@ -241,6 +241,7 @@ export default function RutasPage() {
         [
           parada.municipio,
           parada.direccion,
+          parada.remitente,
           parada.destinatario,
           parada.telefono,
           parada.estado,

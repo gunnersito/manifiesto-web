@@ -278,7 +278,7 @@ export function PanelRuta({
                 type="text"
                 value={busquedaRuta}
                 onChange={(evento) => onBusqueda(evento.target.value)}
-                placeholder="Buscar en la ruta: municipio, dirección, destinatario, teléfono o HBL"
+                placeholder="Buscar en la ruta: municipio, dirección, remitente, destinatario, teléfono o HBL"
                 aria-label="Buscar en la ruta"
                 className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-9 text-sm text-slate-900 placeholder:text-slate-400 focus:border-primary focus:outline-none"
               />

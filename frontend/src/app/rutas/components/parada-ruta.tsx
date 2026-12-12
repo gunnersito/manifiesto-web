@@ -1,6 +1,6 @@
 "use client";
 
-import { MapPin, Package, Pencil, Phone } from "lucide-react";
+import { Pencil } from "lucide-react";
 import { EstadoBadge } from "@/components/ui/estado-badge";
 import { usd } from "@/lib/formato";
 import type { ParadaRuta } from "@/lib/api";
@@ -21,35 +21,39 @@ export function ParadaRutaItem({
         {parada.orden}
       </span>
       <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <div className="flex flex-wrap items-center gap-2">
           <p className="min-w-0 flex-1 truncate font-medium text-slate-900">
             {parada.direccion || "Sin dirección"}
           </p>
-          <span className="flex-shrink-0 whitespace-nowrap text-xs font-medium text-slate-500">
-            {parada.tramo_km != null ? `${parada.tramo_km} km` : "sin ubicar"}
+          {/* El municipio va resaltado para no confundirlo con los nombres de
+              remitente y destinatario. */}
+          <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-primary">
+            {parada.municipio}
           </span>
-        </div>
-        <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
-          <span className="inline-flex items-center gap-1">
-            <MapPin className="h-3 w-3" /> {parada.municipio}
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <Package className="h-3 w-3" /> {parada.bultos} bultos ·{" "}
-            {parada.hbls.length} HBL
-          </span>
-          {parada.telefono && (
-            <span className="inline-flex items-center gap-1">
-              <Phone className="h-3 w-3" /> {parada.telefono}
-            </span>
-          )}
-        </p>
-        {parada.destinatario && (
-          <p className="mt-0.5 truncate text-xs text-slate-600">
-            {parada.destinatario}
-          </p>
-        )}
-        <div className="mt-1 flex flex-wrap items-center gap-1">
           <EstadoBadge hbl={parada.hbls[0] ?? parada.clave} estado={parada.estado} />
+        </div>
+        <div className="truncate text-xs text-slate-600">
+          Remitente: {parada.remitente || "—"}
+        </div>
+        <div className="truncate text-xs text-slate-500">
+          Destinatario: {parada.destinatario || "—"}
+          {parada.telefono ? ` · ${parada.telefono}` : ""}
+        </div>
+        <div className="mt-1 flex flex-wrap items-center gap-1.5">
+          {parada.hbls.map((hbl) => (
+            <span
+              key={hbl}
+              className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-700"
+            >
+              {hbl}
+            </span>
+          ))}
+        </div>
+        <div className="mt-1 flex flex-wrap items-center gap-1">
+          <span className="mr-1 whitespace-nowrap text-xs font-medium text-slate-500">
+            {parada.tramo_km != null ? `${parada.tramo_km} km` : "sin ubicar"} ·{" "}
+            {parada.bultos} bultos
+          </span>
           {parada.precision === "municipio" && (
             <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-100 px-2 py-1 text-xs font-medium text-amber-800">
               Ubicación aproximada

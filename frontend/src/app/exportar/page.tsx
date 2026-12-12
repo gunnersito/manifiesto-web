@@ -6,6 +6,7 @@ import Link from "next/link";
 import AutocompleteUbicacion from "@/components/AutocompleteUbicacion";
 import { LoadingModal } from "@/components/ui/loading-modal";
 import { PageHeader } from "@/components/ui/page-header";
+import { Aviso } from "@/components/ui/aviso";
 import {
   Download,
   Upload,
@@ -20,6 +21,7 @@ import {
 import { useManifiesto } from "@/contexts/ManifiestoContext";
 import {
   descargarMiManifiestoExcel,
+  descargarMiRutaCompletaExcel,
   exportarProvinciaPorId,
   exportarHojaRutaPorId,
   exportarPorMunicipiosPorId,
@@ -29,8 +31,10 @@ import {
 export default function ExportarPage() {
   const [menuAbierto, setMenuAbierto] = useState(false);
   // El admin exporta todo. El invitado baja el Excel completo. El reparto solo
-  // baja el Excel completo de sus provincias asignadas.
-  const [rol, setRol] = useState("");
+  // baja lo suyo. El rol se lee en el navegador, así que empieza en null
+  // (desconocido) y la pantalla espera a saberlo antes de pintar los bloques:
+  // si no, el reparto ve un instante los del admin.
+  const [rol, setRol] = useState<string | null>(null);
   const esAdmin = rol === "admin";
   const esRepartidor = rol === "repartidor";
   const { metadata, manifiestoId, manifiestos, seleccionarManifiesto } = useManifiesto();
@@ -56,7 +60,9 @@ export default function ExportarPage() {
       const estado = err?.response?.status;
       setError(
         esRepartidor && estado === 404
-          ? "No tienes provincias asignadas en este manifiesto."
+          ? tipo === "manifiesto-mio"
+            ? "No tienes municipios asignados en este manifiesto."
+            : "No tienes provincias asignadas en este manifiesto."
           : err.message || "Error al exportar. Puede que el servidor esté tardando mucho, intenta de nuevo."
       );
     } finally {
@@ -115,7 +121,16 @@ export default function ExportarPage() {
           </div>
         </div>
 
-        {!metadata && (
+        {/* Sesión antigua sin rol: no se enseña ni el bloque del admin ni el
+            del reparto, porque no se sabe cuál toca. */}
+        {rol === "" && (
+          <Aviso tono="error">
+            Esta sesión no dice qué rol tienes. Cierra la sesión en el menú y
+            vuelve a entrar para ver lo que puedes descargar.
+          </Aviso>
+        )}
+
+        {!metadata && rol !== "" && (
           <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-12 text-center">
             <Download className="mx-auto mb-4 h-14 w-14 text-slate-300" />
             <h2 className="text-xl font-bold text-slate-900 mb-2">
@@ -141,10 +156,81 @@ export default function ExportarPage() {
           </div>
         )}
 
-        {metadata && (
+        {metadata && rol !== null && rol !== "" && (
           <>
-            {/* Bloque 1: Todas */}
-            {manifiestoId && (
+            {/* Bloque 1: el reparto baja sus entregas y su manifiesto; el
+                resto, todas las provincias en un Excel. */}
+            {manifiestoId && esRepartidor && (
+              <>
+                <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+                  <div className="flex items-start gap-4">
+                    <div className="w-12 h-12 bg-primary/10 rounded-lg flex items-center justify-center flex-shrink-0">
+                      <Truck className="w-6 h-6 text-primary" />
+                    </div>
+                    <div className="flex-1">
+                      <h2 className="text-lg font-semibold text-slate-900 mb-1">
+                        Mis entregas (HBL)
+                      </h2>
+                      <p className="text-sm text-slate-600 mb-4">
+                        Todos los HBL de las provincias y municipios que tienes asignados, en un solo Excel con una hoja por provincia y un resumen delante.
+                      </p>
+                      <button
+                        onClick={() => handleExportar("entregas", () => descargarMiRutaCompletaExcel(manifiestoId!))}
+                        disabled={exportando !== null}
+                        className="inline-flex items-center gap-2 bg-primary hover:bg-primary/90 disabled:bg-slate-300 text-white text-sm font-medium px-5 py-2.5 rounded-lg transition-colors"
+                      >
+                        {exportando === "entregas" ? (
+                          <>
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                            Generando... (esto puede tardar)
+                          </>
+                        ) : (
+                          <>
+                            <Download className="w-4 h-4" />
+                            Descargar Excel de mis provincias
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+                  <div className="flex items-start gap-4">
+                    <div className="w-12 h-12 bg-primary/10 rounded-lg flex items-center justify-center flex-shrink-0">
+                      <FileSpreadsheet className="w-6 h-6 text-primary" />
+                    </div>
+                    <div className="flex-1">
+                      <h2 className="text-lg font-semibold text-slate-900 mb-1">
+                        Manifiesto
+                      </h2>
+                      <p className="text-sm text-slate-600 mb-4">
+                        Excel completo de tus provincias o municipios asignados, con una hoja por provincia y el resumen general.
+                      </p>
+                      <button
+                        onClick={() => handleExportar("manifiesto-mio", () => descargarMiManifiestoExcel(manifiestoId!))}
+                        disabled={exportando !== null}
+                        className="inline-flex items-center gap-2 bg-primary hover:bg-primary/90 disabled:bg-slate-300 text-white text-sm font-medium px-5 py-2.5 rounded-lg transition-colors"
+                      >
+                        {exportando === "manifiesto-mio" ? (
+                          <>
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                            Generando... (esto puede tardar)
+                          </>
+                        ) : (
+                          <>
+                            <Download className="w-4 h-4" />
+                            Descargar manifiesto completo
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </>
+            )}
+
+            {manifiestoId && !esRepartidor && (
               <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
                 <div className="flex items-start gap-4">
                   <div className="w-12 h-12 bg-primary/10 rounded-lg flex items-center justify-center flex-shrink-0">
@@ -152,15 +238,13 @@ export default function ExportarPage() {
                   </div>
                   <div className="flex-1">
                     <h2 className="text-lg font-semibold text-slate-900 mb-1">
-                      {esRepartidor ? "Tu Excel completo" : "Exportar todas las provincias"}
+                      Exportar todas las provincias
                     </h2>
                     <p className="text-sm text-slate-600 mb-4">
-                      {esRepartidor
-                        ? "Genera un Excel con una hoja por cada una de tus provincias asignadas, más una hoja de resumen general."
-                        : `Genera un Excel con una hoja por provincia (${metadata.total_provincias} en total), más una hoja de resumen general.`}
+                      {`Genera un Excel con una hoja por provincia (${metadata.total_provincias} en total), más una hoja de resumen general.`}
                     </p>
                     <button
-                      onClick={() => handleExportar("todas", () => esRepartidor ? descargarMiManifiestoExcel(manifiestoId!) : exportarTodasProvinciasPorId(manifiestoId!, metadata?.nombre_archivo || `manifiesto_${manifiestoId}`))}
+                      onClick={() => handleExportar("todas", () => exportarTodasProvinciasPorId(manifiestoId!, metadata?.nombre_archivo || `manifiesto_${manifiestoId}`))}
                       disabled={exportando !== null}
                       className="inline-flex items-center gap-2 bg-primary hover:bg-primary/90 disabled:bg-slate-300 text-white text-sm font-medium px-5 py-2.5 rounded-lg transition-colors"
                     >

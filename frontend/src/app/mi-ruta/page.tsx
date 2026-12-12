@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import {
+  descargarMiRutaCompletaExcel,
   descargarMiRutaExcel,
   obtenerMiPerfilRepartidor,
   obtenerMiRuta,
@@ -52,6 +53,7 @@ export default function MiRutaPage() {
   const [detalles, setDetalles] = useState<Record<string, RutaRepartidor>>({});
   const [cargandoDetalle, setCargandoDetalle] = useState<string | null>(null);
   const [descargando, setDescargando] = useState<string | null>(null);
+  const [descargandoTodo, setDescargandoTodo] = useState(false);
   const [copiando, setCopiando] = useState<string | null>(null);
 
   // Búsqueda por HBL, remitente o destinatario en todas las provincias.
@@ -133,6 +135,26 @@ export default function MiRutaPage() {
       toast.error("No se pudo descargar el Excel de la ruta.");
     } finally {
       setDescargando(null);
+    }
+  };
+
+  // Todas las provincias asignadas en un solo Excel, desde la pantalla donde
+  // el repartidor ve su trabajo.
+  const descargarTodo = async () => {
+    if (!manifiestoId) return;
+    setDescargandoTodo(true);
+    try {
+      await descargarMiRutaCompletaExcel(manifiestoId);
+      toast.success("Excel con todas tus provincias descargado.");
+    } catch (err: unknown) {
+      const estado = (err as { response?: { status?: number } }).response?.status;
+      toast.error(
+        estado === 404
+          ? "No tienes provincias asignadas en este manifiesto."
+          : "No se pudo descargar el Excel de tus provincias."
+      );
+    } finally {
+      setDescargandoTodo(false);
     }
   };
 
@@ -302,26 +324,41 @@ export default function MiRutaPage() {
             ))}
           </FilaMetricas>
 
-          <div className="relative mb-4">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <input
-              type="text"
-              value={busqueda}
-              onChange={(evento) => setBusqueda(evento.target.value)}
-              placeholder="Buscar por HBL, remitente o destinatario"
-              aria-label="Buscar por HBL, remitente o destinatario"
-              className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-9 text-sm text-slate-900 placeholder:text-slate-400 focus:border-primary focus:outline-none"
-            />
-            {busqueda && (
-              <button
-                type="button"
-                onClick={() => setBusqueda("")}
-                aria-label="Quitar la búsqueda"
-                className="absolute right-3 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            )}
+          <div className="mb-4 flex flex-wrap items-center gap-3">
+            <div className="relative min-w-[240px] flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                value={busqueda}
+                onChange={(evento) => setBusqueda(evento.target.value)}
+                placeholder="Buscar por HBL, remitente o destinatario"
+                aria-label="Buscar por HBL, remitente o destinatario"
+                className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-9 text-sm text-slate-900 placeholder:text-slate-400 focus:border-primary focus:outline-none"
+              />
+              {busqueda && (
+                <button
+                  type="button"
+                  onClick={() => setBusqueda("")}
+                  aria-label="Quitar la búsqueda"
+                  className="absolute right-3 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={descargarTodo}
+              disabled={descargandoTodo}
+              className="flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-60"
+            >
+              {descargandoTodo ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Download className="h-4 w-4" />
+              )}
+              Descargar todo el Excel
+            </button>
           </div>
 
           {termino ? (

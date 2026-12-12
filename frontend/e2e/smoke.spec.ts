@@ -51,6 +51,46 @@ test("login → provincias → abrir parada → registros → página 2", async 
   await expect(page.getByText("E2E-G02", { exact: true }).first()).toBeVisible();
 });
 
+// El buscador de la ruta del admin mira también el remitente de cada parada.
+// En el manifiesto sembrado «REMITENTE» no está en el municipio, la dirección,
+// el destinatario ni los HBL: si el filtro pierde ese campo, no encuentra nada.
+test("el buscador de Rutas encuentra una parada por el remitente", async ({ page }) => {
+  await entrar(page);
+
+  await page.goto("/rutas");
+  const nombre = "E2E Reparto";
+  const ficha = page.getByRole("button", { name: new RegExp(`^${nombre} `) });
+
+  // El repartidor puede existir de una pasada anterior de la prueba.
+  if ((await ficha.count()) === 0) {
+    await page.getByLabel("Nombre del repartidor").fill(nombre);
+    await page.getByRole("button", { name: "Añadir" }).click();
+  }
+  await expect(ficha).toBeVisible();
+
+  // Su ruta necesita municipios: se asignan todos los de la provincia.
+  await page.getByRole("combobox", { name: "Asignar todos a" }).click();
+  await page.getByRole("option", { name: nombre, exact: true }).click();
+  const confirmar = page.getByRole("button", { name: "Asignar todos" });
+  if (await confirmar.isVisible().catch(() => false)) {
+    await confirmar.click();
+  }
+
+  await ficha.click();
+  const buscador = page.getByLabel("Buscar en la ruta");
+  await expect(buscador).toBeVisible();
+  await expect(page.getByText("3 de 3 paradas")).toHaveCount(0);
+
+  await buscador.fill("REMITENTE");
+  await expect(page.getByText("3 de 3 paradas")).toBeVisible();
+  await expect(page.getByText(/Ninguna parada coincide/)).toHaveCount(0);
+  await expect(page.getByText("CALLE PRIMERA NO. 100")).toBeVisible();
+
+  // Un remitente que no existe deja la lista vacía.
+  await buscador.fill("REMITENTE QUE NO EXISTE");
+  await expect(page.getByText(/Ninguna parada coincide/)).toBeVisible();
+});
+
 // Cambiar el estado es solo del admin. El invitado consulta los registros,
 // pero su pantalla no le ofrece el selector ni el botón de marcar la parada.
 // La cuenta la crea `e2e/seed_manifiesto.py`.

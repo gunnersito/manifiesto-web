@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import {
   ChevronDown,
   ChevronUp,
+  Copy,
   Download,
   Loader2,
   MapPin,
@@ -25,7 +26,11 @@ import {
   type RutaRepartidor,
 } from "@/lib/api";
 import { kg, usd } from "@/lib/formato";
-import { normalizarTexto } from "@/app/rutas/components/utils";
+import {
+  copiarAlPortapapeles,
+  normalizarTexto,
+  rutaComoTexto,
+} from "@/app/rutas/components/utils";
 import { Aviso } from "@/components/ui/aviso";
 import { PageHeader } from "@/components/ui/page-header";
 import {
@@ -47,6 +52,7 @@ export default function MiRutaPage() {
   const [detalles, setDetalles] = useState<Record<string, RutaRepartidor>>({});
   const [cargandoDetalle, setCargandoDetalle] = useState<string | null>(null);
   const [descargando, setDescargando] = useState<string | null>(null);
+  const [copiando, setCopiando] = useState<string | null>(null);
 
   // Búsqueda por HBL, remitente o destinatario en todas las provincias.
   const [busqueda, setBusqueda] = useState("");
@@ -127,6 +133,39 @@ export default function MiRutaPage() {
       toast.error("No se pudo descargar el Excel de la ruta.");
     } finally {
       setDescargando(null);
+    }
+  };
+
+  // Copia la ruta de una provincia como texto para pegarla en WhatsApp. Si
+  // sus paradas aún no se cargaron, se piden ahora: el repartidor no tiene que
+  // abrir «Ver paradas» antes.
+  const copiar = async (provincia: string) => {
+    if (!manifiestoId) return;
+    setCopiando(provincia);
+    try {
+      let detalle = detalles[provincia];
+      if (!detalle) {
+        detalle = await obtenerMiRutaProvincia(manifiestoId, provincia);
+        setDetalles((previos) => ({ ...previos, [provincia]: detalle }));
+      }
+      if (detalle.paradas.length === 0) {
+        toast.error(`La ruta de ${provincia} no tiene paradas.`);
+        return;
+      }
+      const copiado = await copiarAlPortapapeles(
+        rutaComoTexto(detalle, provincia)
+      );
+      if (copiado) {
+        toast.success(`Ruta de ${provincia} copiada: pégala en WhatsApp`);
+      } else {
+        toast.error(
+          "El navegador no dejó copiar la ruta. Prueba desde el Excel."
+        );
+      }
+    } catch {
+      toast.error("No se pudo preparar la ruta para copiar.");
+    } finally {
+      setCopiando(null);
     }
   };
 
@@ -307,8 +346,10 @@ export default function MiRutaPage() {
                   }
                   cargandoDetalle={cargandoDetalle === provincia.provincia}
                   descargando={descargando === provincia.provincia}
+                  copiando={copiando === provincia.provincia}
                   onVerParadas={() => verParadas(provincia.provincia)}
                   onDescargar={() => descargar(provincia.provincia)}
+                  onCopiar={() => copiar(provincia.provincia)}
                 />
               ))}
             </div>
@@ -451,16 +492,20 @@ function ProvinciaCard({
   detalle,
   cargandoDetalle,
   descargando,
+  copiando,
   onVerParadas,
   onDescargar,
+  onCopiar,
 }: {
   provincia: ProvinciaMiRuta;
   abierta: boolean;
   detalle: RutaRepartidor | null;
   cargandoDetalle: boolean;
   descargando: boolean;
+  copiando: boolean;
   onVerParadas: () => void;
   onDescargar: () => void;
+  onCopiar: () => void;
 }) {
   const metricas = [
     { etiqueta: "Paradas", valor: provincia.paradas },
@@ -496,6 +541,19 @@ function ProvinciaCard({
             ) : (
               <ChevronDown className="h-4 w-4" />
             )}
+          </button>
+          <button
+            type="button"
+            onClick={onCopiar}
+            disabled={copiando}
+            className="flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-60"
+          >
+            {copiando ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Copy className="h-4 w-4" />
+            )}
+            {copiando ? "Copiando…" : "Copiar para WhatsApp"}
           </button>
           <button
             type="button"

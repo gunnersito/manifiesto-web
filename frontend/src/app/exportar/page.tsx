@@ -134,18 +134,24 @@ export default function ExportarPage() {
           <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-12 text-center">
             <Download className="mx-auto mb-4 h-14 w-14 text-slate-300" />
             <h2 className="text-xl font-bold text-slate-900 mb-2">
-              No hay manifiesto cargado
+              {esAdmin ? "No hay manifiesto cargado" : "No hay manifiesto elegido"}
             </h2>
             <p className="text-slate-600 mb-6">
-              Sube un manifiesto Excel para exportar sus datos.
+              {esAdmin
+                ? "Sube un manifiesto Excel para exportar sus datos."
+                : "Elige un manifiesto en el menú de arriba, donde pone el nombre del archivo, para ver tus descargas."}
             </p>
-            <Link
-              href="/"
-              className="inline-flex items-center gap-2 bg-primary hover:bg-primary/90 text-white font-medium px-6 py-3 rounded-lg transition-colors"
-            >
-              <Upload className="w-5 h-5" />
-              Ir a Subir
-            </Link>
+            {/* Solo el admin sube manifiestos: ni el reparto ni el invitado
+                tienen esa pantalla, así que no se les ofrece. */}
+            {esAdmin && (
+              <Link
+                href="/"
+                className="inline-flex items-center gap-2 bg-primary hover:bg-primary/90 text-white font-medium px-6 py-3 rounded-lg transition-colors"
+              >
+                <Upload className="w-5 h-5" />
+                Ir a Subir
+              </Link>
+            )}
           </div>
         )}
 

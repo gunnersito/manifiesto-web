@@ -47,7 +47,14 @@ api.interceptors.response.use(
     ) {
       limpiarSesion();
       // El aviso dice por qué se vuelve al login: sin él, la pantalla solo
-      // parpadea y no se sabe si la sesión no se guardó o si caducó.
+      // parpadea y no se sabe si la sesión no se guardó o si caducó. El motivo
+      // lo pone la API (falta la cookie, token roto...).
+      try {
+        const motivo = error.response?.data?.detail;
+        if (motivo) sessionStorage.setItem("motivoSesion", String(motivo));
+      } catch {
+        // Sin sessionStorage se pierde el detalle, no la vuelta al login.
+      }
       window.location.href = "/login?sesion=expirada";
     }
     return Promise.reject(error);

@@ -15,9 +15,18 @@ export default function LoginPage() {
     if (typeof window === "undefined") return;
     const motivo = new URLSearchParams(window.location.search).get("sesion");
     if (!motivo) return;
+    // El motivo lo deja el cliente de la API: dice si faltó la cookie o si el
+    // token llegó roto, que es lo que hace falta para arreglarlo.
+    let detalle = "";
+    try {
+      detalle = sessionStorage.getItem("motivoSesion") || "";
+      sessionStorage.removeItem("motivoSesion");
+    } catch {
+      detalle = "";
+    }
     setError(
       motivo === "expirada"
-        ? "La sesión no se guardó o caducó. Entra de nuevo."
+        ? `La sesión no se guardó o caducó. ${detalle || "Entra de nuevo."}`.trim()
         : "Vuelve a entrar para continuar."
     );
     window.history.replaceState({}, "", "/login");

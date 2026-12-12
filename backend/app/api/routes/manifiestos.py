@@ -70,7 +70,12 @@ def _payload_de_peticion(
     """Valida el JWT de la cookie httpOnly o, si no hay, del header Bearer."""
     token = credentials.credentials if credentials else request.cookies.get(COOKIE_TOKEN)
     if not token:
-        raise HTTPException(status_code=401, detail="Token inválido o expirado")
+        # Se distingue de un token roto: si el navegador no guardó la cookie, el
+        # usuario lo ve en el login y se sabe dónde buscar.
+        raise HTTPException(
+            status_code=401,
+            detail="El navegador no envió la cookie de sesión",
+        )
     try:
         return jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
     except JWTError:

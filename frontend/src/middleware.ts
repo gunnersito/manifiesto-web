@@ -8,7 +8,9 @@ const RUTAS_PUBLICAS = ['/login'];
 
 // Pantallas de un solo rol: aunque el enlace no esté en el menú, tampoco se
 // abren escribiendo la URL. La API sigue siendo la que corta los datos.
-const SOLO_ADMIN = ['/rutas'];
+// "/" es la pantalla de subir: el invitado y el reparto no suben manifiestos,
+// así que se les manda a su lista en vez de abrir un formulario que iba a fallar.
+const SOLO_ADMIN = ['/rutas', '/'];
 const SOLO_REPARTO_Y_ADMIN = ['/mi-ruta'];
 
 function coincide(pathname: string, ruta: string) {

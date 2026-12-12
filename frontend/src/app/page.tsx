@@ -9,6 +9,7 @@ import { Modal } from "@/components/ui/modal";
 import { LoadingModal } from "@/components/ui/loading-modal";
 import { ComparadorManifiestos } from "@/components/ComparadorManifiestos";
 import { ZonaArchivo } from "@/components/ZonaArchivo";
+import { rolActual } from "@/lib/rol";
 import Cookies from "js-cookie";
 
 export default function Home() {
@@ -28,11 +29,18 @@ export default function Home() {
     const sesion = Cookies.get("sesion");
     if (!sesion) {
       router.replace("/login");
+      return;
+    }
+    // Subir manifiestos es solo del admin. El invitado y el reparto vuelven a
+    // su lista: el formulario solo les daría un 403 al enviar.
+    if (rolActual() !== "admin") {
+      router.replace("/manifiestos");
     }
   }, [router]);
 
-  // Si no hay token, no renderizamos NADA (evita el parpadeo y la entrada directa)
-  if (!Cookies.get("sesion")) {
+  // Si no hay sesión, o no es admin, no renderizamos NADA (evita el parpadeo
+  // y la entrada directa).
+  if (!Cookies.get("sesion") || rolActual() !== "admin") {
     return null;
   }
 

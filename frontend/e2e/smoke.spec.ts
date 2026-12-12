@@ -137,10 +137,10 @@ test("el buscador de Rutas encuentra una parada por el remitente", async ({ page
 test("el invitado consulta los registros y no cambia estados", async ({ page }) => {
   const usuario = process.env.E2E_GUEST_USER;
   const clave = process.env.E2E_GUEST_PASSWORD;
-  test.skip(
-    !usuario || !clave,
-    "Falta la cuenta de invitado: E2E_GUEST_USER y E2E_GUEST_PASSWORD"
-  );
+  // Si falta la cuenta, la prueba falla en vez de saltarse: así la CI no queda
+  // en verde sin comprobar nada.
+  expect(usuario, "Falta E2E_GUEST_USER").toBeTruthy();
+  expect(clave, "Falta E2E_GUEST_PASSWORD").toBeTruthy();
 
   await page.goto("/login");
   await page.getByPlaceholder("Tu usuario").fill(usuario!);
@@ -219,6 +219,47 @@ test("el reparto no ve los bloques del admin y baja su Excel", async ({ page }) 
   const ruta = await descarga.path();
   expect(ruta).toBeTruthy();
   expect((await stat(ruta!)).size).toBeGreaterThan(0);
+});
+
+// Subir manifiestos es solo del admin. El invitado y el reparto no tienen esa
+// pantalla: si escriben "/", el middleware los devuelve a su lista. Sin esta
+// prueba, un cambio en el middleware o en la página podría devolverles el
+// formulario y solo se notaría al enviar, con un 403.
+async function entrarSinAdmin(page: Page, usuario: string, clave: string) {
+  await page.goto("/login");
+  await page.getByPlaceholder("Tu usuario").fill(usuario);
+  await page.locator('input[type="password"]').fill(clave);
+  await page.getByRole("button", { name: "Entrar" }).click();
+}
+
+test("el invitado no abre la pantalla de Subir y cae en Manifiestos", async ({ page }) => {
+  const usuario = process.env.E2E_GUEST_USER;
+  const clave = process.env.E2E_GUEST_PASSWORD;
+  expect(usuario, "Falta E2E_GUEST_USER").toBeTruthy();
+  expect(clave, "Falta E2E_GUEST_PASSWORD").toBeTruthy();
+
+  await entrarSinAdmin(page, usuario!, clave!);
+  await expect(page).toHaveURL(/\/manifiestos$/);
+
+  // La pantalla de Subir no se abre: la ruta "/" lo devuelve a Manifiestos.
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/manifiestos$/);
+  await expect(page.getByRole("button", { name: /Subir y Procesar/ })).toHaveCount(0);
+});
+
+test("el reparto no abre la pantalla de Subir y cae en Mi ruta", async ({ page }) => {
+  const usuario = process.env.E2E_REPARTIDOR_USER;
+  const clave = process.env.E2E_REPARTIDOR_PASSWORD;
+  expect(usuario, "Falta E2E_REPARTIDOR_USER").toBeTruthy();
+  expect(clave, "Falta E2E_REPARTIDOR_PASSWORD").toBeTruthy();
+
+  await entrarSinAdmin(page, usuario!, clave!);
+  await expect(page).toHaveURL(/\/mi-ruta$/);
+
+  // La pantalla de Subir no se abre: la ruta "/" lo devuelve a Mi ruta.
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/mi-ruta$/);
+  await expect(page.getByRole("button", { name: /Subir y Procesar/ })).toHaveCount(0);
 });
 
 // La exportación descarga un binario a través del proxy /api: si la cookie no

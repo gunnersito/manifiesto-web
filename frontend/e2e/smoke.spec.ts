@@ -204,8 +204,12 @@ test("el reparto no ve los bloques del admin y baja su Excel", async ({ page }) 
   await expect(page.getByText("Exportar todas las provincias")).toHaveCount(0);
   await expect(page.getByText("Exportar por provincia")).toHaveCount(0);
 
-  // Mi ruta: el botón baja el Excel de todas sus provincias.
+  // Mi ruta: el botón baja el Excel de todas sus provincias, con el de copiar
+  // todo al lado sin estorbar al buscador ni a la descarga.
   await page.goto("/mi-ruta");
+  await expect(
+    page.getByRole("button", { name: /Copiar todo para WhatsApp/ })
+  ).toBeVisible();
   const boton = page.getByRole("button", { name: /Descargar todo el Excel/ });
   await expect(boton).toBeVisible();
 

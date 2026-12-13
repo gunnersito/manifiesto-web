@@ -69,6 +69,16 @@ export function rutaComoTexto(ruta: RutaRepartidor, provincia: string): string {
   return lineas.join("\n");
 }
 
+// Varias provincias en un solo mensaje, separadas por una línea para que se
+// distingan al pegar en WhatsApp.
+export function rutaCompletaComoTexto(
+  rutas: { provincia: string; ruta: RutaRepartidor }[]
+): string {
+  return rutas
+    .map(({ provincia, ruta }) => rutaComoTexto(ruta, provincia))
+    .join("\n\n──────────\n\n");
+}
+
 // La API moderna del portapapeles falla fuera de https o si el navegador la
 // bloquea; en ese caso se usa el método clásico con un textarea oculto.
 export async function copiarAlPortapapeles(texto: string): Promise<boolean> {

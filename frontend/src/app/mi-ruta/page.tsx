@@ -31,6 +31,7 @@ import {
   copiarAlPortapapeles,
   normalizarTexto,
   rutaComoTexto,
+  rutaCompletaComoTexto,
 } from "@/app/rutas/components/utils";
 import { Aviso } from "@/components/ui/aviso";
 import { PageHeader } from "@/components/ui/page-header";
@@ -55,6 +56,7 @@ export default function MiRutaPage() {
   const [descargando, setDescargando] = useState<string | null>(null);
   const [descargandoTodo, setDescargandoTodo] = useState(false);
   const [copiando, setCopiando] = useState<string | null>(null);
+  const [copiandoTodo, setCopiandoTodo] = useState(false);
 
   // Búsqueda por HBL, remitente o destinatario en todas las provincias.
   const [busqueda, setBusqueda] = useState("");
@@ -188,6 +190,54 @@ export default function MiRutaPage() {
       toast.error("No se pudo preparar la ruta para copiar.");
     } finally {
       setCopiando(null);
+    }
+  };
+
+  // Todas las provincias en un solo mensaje de WhatsApp, para no tener que
+  // copiarlas de una en una. Se piden las paradas que falten.
+  const copiarTodo = async () => {
+    if (!manifiestoId || !miRuta) return;
+    setCopiandoTodo(true);
+    try {
+      const pares = await Promise.all(
+        miRuta.provincias.map(async ({ provincia }) => {
+          const guardado = detalles[provincia];
+          if (guardado) return { provincia, ruta: guardado };
+          return {
+            provincia,
+            ruta: await obtenerMiRutaProvincia(manifiestoId, provincia),
+          };
+        })
+      );
+      setDetalles((previos) => {
+        const siguientes = { ...previos };
+        for (const par of pares) siguientes[par.provincia] = par.ruta;
+        return siguientes;
+      });
+
+      const conParadas = pares.filter((par) => par.ruta.paradas.length > 0);
+      if (conParadas.length === 0) {
+        toast.error("Ninguna de tus provincias tiene paradas.");
+        return;
+      }
+      const copiado = await copiarAlPortapapeles(
+        rutaCompletaComoTexto(conParadas)
+      );
+      if (copiado) {
+        toast.success(
+          `Ruta de ${conParadas.length} provincia${
+            conParadas.length === 1 ? "" : "s"
+          } copiada: pégala en WhatsApp`
+        );
+      } else {
+        toast.error(
+          "El navegador no dejó copiar la ruta. Prueba desde el Excel."
+        );
+      }
+    } catch {
+      toast.error("No se pudo preparar la ruta para copiar.");
+    } finally {
+      setCopiandoTodo(false);
     }
   };
 
@@ -358,6 +408,21 @@ export default function MiRutaPage() {
                 <Download className="h-4 w-4" />
               )}
               Descargar todo el Excel
+            </button>
+            <button
+              type="button"
+              onClick={copiarTodo}
+              disabled={copiandoTodo}
+              className="flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-60"
+            >
+              {copiandoTodo ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Copy className="h-4 w-4" />
+              )}
+              {copiandoTodo
+                ? "Copiando…"
+                : "Copiar todo para WhatsApp"}
             </button>
           </div>
 

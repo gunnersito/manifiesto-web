@@ -223,6 +223,29 @@ test("el reparto no ve los bloques del admin y baja su Excel", async ({ page }) 
   const ruta = await descarga.path();
   expect(ruta).toBeTruthy();
   expect((await stat(ruta!)).size).toBeGreaterThan(0);
+
+  // Copiar todo: el mensaje lleva la ruta de sus dos provincias sembradas,
+  // cada una con sus paradas, no solo la que esté a la vista.
+  await page
+    .context()
+    .grantPermissions(["clipboard-read", "clipboard-write"]);
+  // Leer el portapapeles necesita la pestaña delante.
+  await page.bringToFront();
+  await page.getByRole("button", { name: /Copiar todo para WhatsApp/ }).click();
+
+  const leerPortapapeles = () =>
+    page.evaluate(() => navigator.clipboard.readText());
+  // La copia llega después de pedir las paradas que faltaban: se espera.
+  await expect.poll(leerPortapapeles, { timeout: 20000 }).toContain("GRANMA");
+
+  const texto = await leerPortapapeles();
+  // Una cabecera por provincia, y paradas de las dos, no de una sola.
+  expect(texto.match(/^\*Ruta de .*\* · /gm) ?? []).toHaveLength(2);
+  expect(texto).toContain("ARTEMISA");
+  expect(texto).toContain("GRANMA");
+  expect(texto).toContain("CALLE PRIMERA NO. 100");
+  expect(texto).toContain("CAMINO CUARTO NO. 400");
+  expect(texto).toContain("HBL:");
 });
 
 // Subir manifiestos es solo del admin. El invitado y el reparto no tienen esa

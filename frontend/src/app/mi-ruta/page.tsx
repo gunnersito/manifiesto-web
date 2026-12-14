@@ -59,7 +59,6 @@ export default function MiRutaPage() {
   const [descargando, setDescargando] = useState<string | null>(null);
   const [descargandoTodo, setDescargandoTodo] = useState(false);
   const [copiando, setCopiando] = useState<string | null>(null);
-  const [copiandoTodo, setCopiandoTodo] = useState(false);
   const [compartiendoTodo, setCompartiendoTodo] = useState(false);
   const [actualizando, setActualizando] = useState(false);
   // Momento de la última carga buena, para no refrescar dos veces seguidas.
@@ -276,35 +275,10 @@ export default function MiRutaPage() {
     };
   }, [manifiestoId, miRuta, detalles, datosDelMensaje]);
 
-  // Copiar: el repartidor pega el mensaje donde quiera.
-  const copiarTodo = async () => {
-    setCopiandoTodo(true);
-    try {
-      const preparado = await prepararRutaCompleta();
-      if (!preparado) {
-        toast.error("Ninguna de tus provincias tiene paradas.");
-        return;
-      }
-      const copiado = await copiarAlPortapapeles(preparado.texto);
-      if (copiado) {
-        toast.success(`Ruta de ${preparado.provincias} provincia${
-          preparado.provincias === 1 ? "" : "s"
-        } copiada: pégala en WhatsApp`);
-      } else {
-        toast.error(
-          "El navegador no dejó copiar la ruta. Prueba desde el Excel."
-        );
-      }
-    } catch {
-      toast.error("No se pudo preparar la ruta para copiar.");
-    } finally {
-      setCopiandoTodo(false);
-    }
-  };
-
   // Compartir: abre la hoja del teléfono con el texto ya puesto, y el
   // repartidor solo elige WhatsApp y pulsa enviar. Si el navegador no tiene
-  // hoja de compartir (escritorio), se copia para no dejarlo sin salida.
+  // hoja de compartir (escritorio), se copia para no dejarlo sin salida: es el
+  // único botón para toda la ruta, y el de copiar por provincia sigue aparte.
   const compartirTodo = async () => {
     setCompartiendoTodo(true);
     try {
@@ -518,21 +492,6 @@ export default function MiRutaPage() {
                 <Download className="h-4 w-4" />
               )}
               Descargar todo el Excel
-            </button>
-            <button
-              type="button"
-              onClick={copiarTodo}
-              disabled={copiandoTodo}
-              className="flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-60"
-            >
-              {copiandoTodo ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Copy className="h-4 w-4" />
-              )}
-              {copiandoTodo
-                ? "Copiando…"
-                : "Copiar todo para WhatsApp"}
             </button>
             <button
               type="button"

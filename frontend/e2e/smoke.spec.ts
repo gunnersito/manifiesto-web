@@ -204,12 +204,12 @@ test("el reparto no ve los bloques del admin y baja su Excel", async ({ page }) 
   await expect(page.getByText("Exportar todas las provincias")).toHaveCount(0);
   await expect(page.getByText("Exportar por provincia")).toHaveCount(0);
 
-  // Mi ruta: el botón baja el Excel de todas sus provincias, con el de copiar
-  // todo al lado sin estorbar al buscador ni a la descarga.
+  // Mi ruta: hay un solo botón para toda la ruta, el de compartir. El de
+  // copiar todo se quitó para no repetir la misma acción dos veces.
   await page.goto("/mi-ruta");
   await expect(
     page.getByRole("button", { name: /Copiar todo para WhatsApp/ })
-  ).toBeVisible();
+  ).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: /Compartir por WhatsApp/ })
   ).toBeVisible();
@@ -226,34 +226,6 @@ test("el reparto no ve los bloques del admin y baja su Excel", async ({ page }) 
   const ruta = await descarga.path();
   expect(ruta).toBeTruthy();
   expect((await stat(ruta!)).size).toBeGreaterThan(0);
-
-  // Copiar todo: el mensaje lleva la ruta de sus dos provincias sembradas,
-  // cada una con sus paradas, no solo la que esté a la vista.
-  await page
-    .context()
-    .grantPermissions(["clipboard-read", "clipboard-write"]);
-  // Leer el portapapeles necesita la pestaña delante.
-  await page.bringToFront();
-  await page.getByRole("button", { name: /Copiar todo para WhatsApp/ }).click();
-
-  const leerPortapapeles = () =>
-    page.evaluate(() => navigator.clipboard.readText());
-  // La copia llega después de pedir las paradas que faltaban: se espera.
-  await expect.poll(leerPortapapeles, { timeout: 20000 }).toContain("GRANMA");
-
-  const texto = await leerPortapapeles();
-  // Una cabecera por provincia, y paradas de las dos, no de una sola.
-  expect(texto.match(/^\*Ruta de .*\* · /gm) ?? []).toHaveLength(2);
-  // Debajo de cada cabecera va el manifiesto y el día: dos mensajes de días
-  // distintos tienen que poder distinguirse en el mismo grupo.
-  expect(
-    texto.match(/^(?:.+\.xlsx · )?\d{2}\/\d{2}\/\d{4}$/gm) ?? []
-  ).toHaveLength(2);
-  expect(texto).toContain("ARTEMISA");
-  expect(texto).toContain("GRANMA");
-  expect(texto).toContain("CALLE PRIMERA NO. 100");
-  expect(texto).toContain("CAMINO CUARTO NO. 400");
-  expect(texto).toContain("HBL:");
 
   // Compartir por WhatsApp: no se puede abrir la hoja del teléfono en la CI,
   // así que se pone una que guarda lo que recibe. Lo que importa es que el
@@ -285,7 +257,10 @@ test("el reparto no ve los bloques del admin y baja su Excel", async ({ page }) 
   await expect.poll(leerCompartido, { timeout: 20000 }).toContain("GRANMA");
 
   const compartido = await leerCompartido();
+  // Una cabecera por provincia, y paradas de las dos, no de una sola.
   expect(compartido.match(/^\*Ruta de .*\* · /gm) ?? []).toHaveLength(2);
+  // Debajo de cada cabecera va el manifiesto y el día: dos mensajes de días
+  // distintos tienen que poder distinguirse en el mismo grupo.
   expect(
     compartido.match(/^(?:.+\.xlsx · )?\d{2}\/\d{2}\/\d{4}$/gm) ?? []
   ).toHaveLength(2);
@@ -293,6 +268,7 @@ test("el reparto no ve los bloques del admin y baja su Excel", async ({ page }) 
   expect(compartido).toContain("GRANMA");
   expect(compartido).toContain("CALLE PRIMERA NO. 100");
   expect(compartido).toContain("CAMINO CUARTO NO. 400");
+  expect(compartido).toContain("HBL:");
 });
 
 // Subir manifiestos es solo del admin. El invitado y el reparto no tienen esa

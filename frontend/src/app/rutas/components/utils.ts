@@ -27,10 +27,36 @@ export function normalizarTexto(texto: string) {
     .trim();
 }
 
+// Datos del mensaje que no vienen de la ruta: el manifiesto y el día. Sin
+// ellos, dos mensajes de días distintos se confunden en el mismo grupo.
+export interface DatosMensaje {
+  manifiesto?: string | null;
+  fecha?: Date;
+}
+
+// dd/mm/aaaa, igual en todos los navegadores, sin depender de su idioma.
+function fechaCorta(fecha: Date): string {
+  const dia = String(fecha.getDate()).padStart(2, "0");
+  const mes = String(fecha.getMonth() + 1).padStart(2, "0");
+  return `${dia}/${mes}/${fecha.getFullYear()}`;
+}
+
 // Texto plano para pegar en WhatsApp: una parada por bloque, con teléfono y
 // enlace al mapa cuando hay coordenadas.
-export function rutaComoTexto(ruta: RutaRepartidor, provincia: string): string {
+export function rutaComoTexto(
+  ruta: RutaRepartidor,
+  provincia: string,
+  datos: DatosMensaje = {}
+): string {
   const lineas = [`*Ruta de ${ruta.repartidor}* · ${provincia}`];
+  // Segunda línea con el manifiesto y el día, para saber de qué viaje es.
+  const pie = [
+    datos.manifiesto,
+    datos.fecha ? fechaCorta(datos.fecha) : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  if (pie) lineas.push(pie);
   const origen = ruta.origen;
   if (origen?.tipo === "base") {
     lineas.push(
@@ -72,11 +98,39 @@ export function rutaComoTexto(ruta: RutaRepartidor, provincia: string): string {
 // Varias provincias en un solo mensaje, separadas por una línea para que se
 // distingan al pegar en WhatsApp.
 export function rutaCompletaComoTexto(
-  rutas: { provincia: string; ruta: RutaRepartidor }[]
+  rutas: { provincia: string; ruta: RutaRepartidor }[],
+  datos: DatosMensaje = {}
 ): string {
   return rutas
-    .map(({ provincia, ruta }) => rutaComoTexto(ruta, provincia))
+    .map(({ provincia, ruta }) => rutaComoTexto(ruta, provincia, datos))
     .join("\n\n──────────\n\n");
+}
+
+// Compartir con la hoja del sistema: el repartidor elige WhatsApp y no tiene
+// que pegar nada. No se usa un enlace wa.me porque corta el texto largo.
+export type ResultadoCompartir = "compartido" | "cancelado" | "no-disponible";
+
+// La hoja existe en móviles; casi todos los navegadores de escritorio no la
+// tienen, y ahí se copia el texto como antes.
+export function puedeCompartir(): boolean {
+  return typeof navigator !== "undefined" && typeof navigator.share === "function";
+}
+
+export async function compartirTexto(
+  titulo: string,
+  texto: string
+): Promise<ResultadoCompartir> {
+  if (!puedeCompartir()) return "no-disponible";
+  try {
+    await navigator.share({ title: titulo, text: texto });
+    return "compartido";
+  } catch (err) {
+    // Cerrar la hoja sin elegir destino no es un error que haya que avisar.
+    if (err instanceof DOMException && err.name === "AbortError") {
+      return "cancelado";
+    }
+    return "no-disponible";
+  }
 }
 
 // La API moderna del portapapeles falla fuera de https o si el navegador la

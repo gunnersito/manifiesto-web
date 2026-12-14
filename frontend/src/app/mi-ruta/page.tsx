@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useManifiesto } from "@/contexts/ManifiestoContext";
 import { toast } from "sonner";
 import {
@@ -11,7 +11,9 @@ import {
   Loader2,
   MapPin,
   Package,
+  RefreshCw,
   Search,
+  Share2,
   Truck,
   X,
 } from "lucide-react";
@@ -28,6 +30,7 @@ import {
 } from "@/lib/api";
 import { kg, usd } from "@/lib/formato";
 import {
+  compartirTexto,
   copiarAlPortapapeles,
   normalizarTexto,
   rutaComoTexto,
@@ -57,39 +60,84 @@ export default function MiRutaPage() {
   const [descargandoTodo, setDescargandoTodo] = useState(false);
   const [copiando, setCopiando] = useState<string | null>(null);
   const [copiandoTodo, setCopiandoTodo] = useState(false);
+  const [compartiendoTodo, setCompartiendoTodo] = useState(false);
+  const [actualizando, setActualizando] = useState(false);
+  // Momento de la última carga buena, para no refrescar dos veces seguidas.
+  const ultimaCarga = useRef(0);
 
   // Búsqueda por HBL, remitente o destinatario en todas las provincias.
   const [busqueda, setBusqueda] = useState("");
   const [cargandoBusqueda, setCargandoBusqueda] = useState(false);
 
-  const cargar = useCallback(async () => {
-    if (!manifiestoId) {
-      setCargando(false);
-      return;
-    }
-    setCargando(true);
-    setError(null);
-    try {
-      const [perfil, datos] = await Promise.all([
-        obtenerMiPerfilRepartidor(),
-        obtenerMiRuta(manifiestoId),
-      ]);
-      setRepartidor(perfil.repartidor);
-      setMiRuta(datos);
-    } catch (err: any) {
-      // 403: la cuenta no tiene repartidor vinculado (o se le borró).
-      setMiRuta(null);
-      setError(
-        err?.response?.data?.detail || "No se pudo cargar tu ruta de reparto."
-      );
-    } finally {
-      setCargando(false);
-    }
-  }, [manifiestoId]);
+  // `conCargando` decide si se tapa la pantalla con el aviso de carga (primera
+  // vez) o si solo se refresca por detrás, sin quitar lo que ya se ve.
+  const cargar = useCallback(
+    async (conCargando = true) => {
+      if (!manifiestoId) {
+        setCargando(false);
+        return false;
+      }
+      if (conCargando) setCargando(true);
+      setError(null);
+      try {
+        const [perfil, datos] = await Promise.all([
+          obtenerMiPerfilRepartidor(),
+          obtenerMiRuta(manifiestoId),
+        ]);
+        setRepartidor(perfil.repartidor);
+        setMiRuta(datos);
+        ultimaCarga.current = Date.now();
+        return true;
+      } catch (err: any) {
+        // 403: la cuenta no tiene repartidor vinculado (o se le borró).
+        setMiRuta(null);
+        setError(
+          err?.response?.data?.detail || "No se pudo cargar tu ruta de reparto."
+        );
+        return false;
+      } finally {
+        setCargando(false);
+      }
+    },
+    [manifiestoId]
+  );
 
   useEffect(() => {
     cargar();
   }, [cargar]);
+
+  // Vuelve a pedir la ruta y olvida las paradas ya cargadas: quien reparte
+  // pudo cambiar el trabajo, y el texto de WhatsApp tiene que salir con lo de
+  // ahora, no con lo que había al abrir la pantalla.
+  const actualizar = useCallback(
+    async (avisar: boolean) => {
+      if (!manifiestoId || actualizando) return;
+      setActualizando(true);
+      setDetalles({});
+      setAbierta(null);
+      const bien = await cargar(false);
+      setActualizando(false);
+      if (!avisar) return;
+      toast[bien ? "success" : "error"](
+        bien
+          ? "Ruta actualizada: ya ves tus paradas de ahora."
+          : "No se pudo actualizar la ruta. Vuelve a intentarlo."
+      );
+    },
+    [manifiestoId, actualizando, cargar]
+  );
+
+  // Al volver a la pestaña se refresca solo si pasó un minuto largo: el
+  // repartidor no tiene que acordarse de pulsar «Actualizar».
+  useEffect(() => {
+    const alVolver = () => {
+      if (document.visibilityState !== "visible") return;
+      if (Date.now() - ultimaCarga.current < 60_000) return;
+      void actualizar(false);
+    };
+    document.addEventListener("visibilitychange", alVolver);
+    return () => document.removeEventListener("visibilitychange", alVolver);
+  }, [actualizar]);
 
   // Al cambiar de manifiesto se cierra lo que estuviera desplegado y se
   // borran las paradas ya cargadas: son de otro manifiesto.
@@ -160,6 +208,13 @@ export default function MiRutaPage() {
     }
   };
 
+  // Manifiesto y día que van en el texto copiado: el repartidor puede pegar
+  // varios mensajes en el mismo grupo y así sabe cuál es el de hoy.
+  const datosDelMensaje = useCallback(
+    () => ({ manifiesto: metadata?.nombre_archivo ?? null, fecha: new Date() }),
+    [metadata]
+  );
+
   // Copia la ruta de una provincia como texto para pegarla en WhatsApp. Si
   // sus paradas aún no se cargaron, se piden ahora: el repartidor no tiene que
   // abrir «Ver paradas» antes.
@@ -177,7 +232,7 @@ export default function MiRutaPage() {
         return;
       }
       const copiado = await copiarAlPortapapeles(
-        rutaComoTexto(detalle, provincia)
+        rutaComoTexto(detalle, provincia, datosDelMensaje())
       );
       if (copiado) {
         toast.success(`Ruta de ${provincia} copiada: pégala en WhatsApp`);
@@ -193,42 +248,48 @@ export default function MiRutaPage() {
     }
   };
 
-  // Todas las provincias en un solo mensaje de WhatsApp, para no tener que
-  // copiarlas de una en una. Se piden las paradas que falten.
+  // Prepara el texto con todas las provincias asignadas. Se piden las paradas
+  // que falten, así el repartidor no tiene que abrir «Ver paradas» antes.
+  const prepararRutaCompleta = useCallback(async () => {
+    if (!manifiestoId || !miRuta) return null;
+    const pares = await Promise.all(
+      miRuta.provincias.map(async ({ provincia }) => {
+        const guardado = detalles[provincia];
+        if (guardado) return { provincia, ruta: guardado };
+        return {
+          provincia,
+          ruta: await obtenerMiRutaProvincia(manifiestoId, provincia),
+        };
+      })
+    );
+    setDetalles((previos) => {
+      const siguientes = { ...previos };
+      for (const par of pares) siguientes[par.provincia] = par.ruta;
+      return siguientes;
+    });
+
+    const conParadas = pares.filter((par) => par.ruta.paradas.length > 0);
+    if (conParadas.length === 0) return null;
+    return {
+      texto: rutaCompletaComoTexto(conParadas, datosDelMensaje()),
+      provincias: conParadas.length,
+    };
+  }, [manifiestoId, miRuta, detalles, datosDelMensaje]);
+
+  // Copiar: el repartidor pega el mensaje donde quiera.
   const copiarTodo = async () => {
-    if (!manifiestoId || !miRuta) return;
     setCopiandoTodo(true);
     try {
-      const pares = await Promise.all(
-        miRuta.provincias.map(async ({ provincia }) => {
-          const guardado = detalles[provincia];
-          if (guardado) return { provincia, ruta: guardado };
-          return {
-            provincia,
-            ruta: await obtenerMiRutaProvincia(manifiestoId, provincia),
-          };
-        })
-      );
-      setDetalles((previos) => {
-        const siguientes = { ...previos };
-        for (const par of pares) siguientes[par.provincia] = par.ruta;
-        return siguientes;
-      });
-
-      const conParadas = pares.filter((par) => par.ruta.paradas.length > 0);
-      if (conParadas.length === 0) {
+      const preparado = await prepararRutaCompleta();
+      if (!preparado) {
         toast.error("Ninguna de tus provincias tiene paradas.");
         return;
       }
-      const copiado = await copiarAlPortapapeles(
-        rutaCompletaComoTexto(conParadas)
-      );
+      const copiado = await copiarAlPortapapeles(preparado.texto);
       if (copiado) {
-        toast.success(
-          `Ruta de ${conParadas.length} provincia${
-            conParadas.length === 1 ? "" : "s"
-          } copiada: pégala en WhatsApp`
-        );
+        toast.success(`Ruta de ${preparado.provincias} provincia${
+          preparado.provincias === 1 ? "" : "s"
+        } copiada: pégala en WhatsApp`);
       } else {
         toast.error(
           "El navegador no dejó copiar la ruta. Prueba desde el Excel."
@@ -238,6 +299,41 @@ export default function MiRutaPage() {
       toast.error("No se pudo preparar la ruta para copiar.");
     } finally {
       setCopiandoTodo(false);
+    }
+  };
+
+  // Compartir: abre la hoja del teléfono con el texto ya puesto, y el
+  // repartidor solo elige WhatsApp y pulsa enviar. Si el navegador no tiene
+  // hoja de compartir (escritorio), se copia para no dejarlo sin salida.
+  const compartirTodo = async () => {
+    setCompartiendoTodo(true);
+    try {
+      const preparado = await prepararRutaCompleta();
+      if (!preparado) {
+        toast.error("Ninguna de tus provincias tiene paradas.");
+        return;
+      }
+      const resultado = await compartirTexto("Mi ruta", preparado.texto);
+      // Si la hoja salió, o el repartidor la cerró, no hay nada más que hacer.
+      if (resultado !== "no-disponible") return;
+
+      const copiado = await copiarAlPortapapeles(preparado.texto);
+      if (copiado) {
+        toast.success(
+          "Este navegador no abre la hoja de compartir. " +
+            `Ruta de ${preparado.provincias} provincia${
+              preparado.provincias === 1 ? "" : "s"
+            } copiada: pégala en WhatsApp`
+        );
+      } else {
+        toast.error(
+          "El navegador no dejó compartir ni copiar la ruta. Prueba desde el Excel."
+        );
+      }
+    } catch {
+      toast.error("No se pudo preparar la ruta para compartir.");
+    } finally {
+      setCompartiendoTodo(false);
     }
   };
 
@@ -398,6 +494,20 @@ export default function MiRutaPage() {
             </div>
             <button
               type="button"
+              onClick={() => actualizar(true)}
+              disabled={actualizando}
+              aria-label="Actualizar la ruta"
+              className="flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-60"
+            >
+              {actualizando ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <RefreshCw className="h-4 w-4" />
+              )}
+              {actualizando ? "Actualizando…" : "Actualizar"}
+            </button>
+            <button
+              type="button"
               onClick={descargarTodo}
               disabled={descargandoTodo}
               className="flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-60"
@@ -423,6 +533,21 @@ export default function MiRutaPage() {
               {copiandoTodo
                 ? "Copiando…"
                 : "Copiar todo para WhatsApp"}
+            </button>
+            <button
+              type="button"
+              onClick={compartirTodo}
+              disabled={compartiendoTodo}
+              className="flex items-center gap-2 rounded-lg bg-primary px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-primary/90 disabled:opacity-60"
+            >
+              {compartiendoTodo ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Share2 className="h-4 w-4" />
+              )}
+              {compartiendoTodo
+                ? "Compartiendo…"
+                : "Compartir por WhatsApp"}
             </button>
           </div>
 

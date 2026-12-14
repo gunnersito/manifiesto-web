@@ -210,6 +210,9 @@ test("el reparto no ve los bloques del admin y baja su Excel", async ({ page }) 
   await expect(
     page.getByRole("button", { name: /Copiar todo para WhatsApp/ })
   ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /Compartir por WhatsApp/ })
+  ).toBeVisible();
   const boton = page.getByRole("button", { name: /Descargar todo el Excel/ });
   await expect(boton).toBeVisible();
 
@@ -241,11 +244,55 @@ test("el reparto no ve los bloques del admin y baja su Excel", async ({ page }) 
   const texto = await leerPortapapeles();
   // Una cabecera por provincia, y paradas de las dos, no de una sola.
   expect(texto.match(/^\*Ruta de .*\* · /gm) ?? []).toHaveLength(2);
+  // Debajo de cada cabecera va el manifiesto y el día: dos mensajes de días
+  // distintos tienen que poder distinguirse en el mismo grupo.
+  expect(
+    texto.match(/^(?:.+\.xlsx · )?\d{2}\/\d{2}\/\d{4}$/gm) ?? []
+  ).toHaveLength(2);
   expect(texto).toContain("ARTEMISA");
   expect(texto).toContain("GRANMA");
   expect(texto).toContain("CALLE PRIMERA NO. 100");
   expect(texto).toContain("CAMINO CUARTO NO. 400");
   expect(texto).toContain("HBL:");
+
+  // Compartir por WhatsApp: no se puede abrir la hoja del teléfono en la CI,
+  // así que se pone una que guarda lo que recibe. Lo que importa es que el
+  // botón le entregue el mismo texto completo, no solo que se vea.
+  await page.evaluate(() => {
+    (window as unknown as { __compartido: ShareData | null }).__compartido =
+      null;
+    Object.defineProperty(navigator, "share", {
+      configurable: true,
+      value: async (datos: ShareData) => {
+        (
+          window as unknown as { __compartido: ShareData | null }
+        ).__compartido = datos;
+      },
+    });
+  });
+  expect(await page.evaluate(() => typeof navigator.share === "function")).toBe(
+    true
+  );
+
+  await page.getByRole("button", { name: /Compartir por WhatsApp/ }).click();
+
+  const leerCompartido = () =>
+    page.evaluate(
+      () =>
+        (window as unknown as { __compartido: ShareData | null }).__compartido
+          ?.text ?? ""
+    );
+  await expect.poll(leerCompartido, { timeout: 20000 }).toContain("GRANMA");
+
+  const compartido = await leerCompartido();
+  expect(compartido.match(/^\*Ruta de .*\* · /gm) ?? []).toHaveLength(2);
+  expect(
+    compartido.match(/^(?:.+\.xlsx · )?\d{2}\/\d{2}\/\d{4}$/gm) ?? []
+  ).toHaveLength(2);
+  expect(compartido).toContain("ARTEMISA");
+  expect(compartido).toContain("GRANMA");
+  expect(compartido).toContain("CALLE PRIMERA NO. 100");
+  expect(compartido).toContain("CAMINO CUARTO NO. 400");
 });
 
 // Subir manifiestos es solo del admin. El invitado y el reparto no tienen esa

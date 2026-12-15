@@ -213,6 +213,14 @@ test("el reparto no ve los bloques del admin y baja su Excel", async ({ page }) 
   await expect(
     page.getByRole("button", { name: /Compartir por WhatsApp/ })
   ).toBeVisible();
+
+  // Actualizar: el botón vuelve a su texto en cuanto termina. Si se queda en
+  // «Actualizando…», el repartidor no sabe si la ruta está al día.
+  const actualizar = page.getByRole("button", { name: /Actualizar/ });
+  await actualizar.click();
+  await expect(actualizar).toHaveText(/^Actualizar$/, { timeout: 20000 });
+  await expect(page.getByText(/Ruta actualizada/)).toBeVisible();
+
   const boton = page.getByRole("button", { name: /Descargar todo el Excel/ });
   await expect(boton).toBeVisible();
 

@@ -63,13 +63,17 @@ export default function MiRutaPage() {
   const [actualizando, setActualizando] = useState(false);
   // Momento de la última carga buena, para no refrescar dos veces seguidas.
   const ultimaCarga = useRef(0);
+  // Hay una actualización en marcha (la del botón o la de volver a la pestaña).
+  const refrescando = useRef(false);
 
   // Búsqueda por HBL, remitente o destinatario en todas las provincias.
   const [busqueda, setBusqueda] = useState("");
   const [cargandoBusqueda, setCargandoBusqueda] = useState(false);
 
   // `conCargando` decide si se tapa la pantalla con el aviso de carga (primera
-  // vez) o si solo se refresca por detrás, sin quitar lo que ya se ve.
+  // vez) o si solo se refresca por detrás, sin quitar lo que ya se ve. Si la
+  // petición no responde a tiempo, se da por fallida: así el botón no se queda
+  // en «Actualizando…» para siempre.
   const cargar = useCallback(
     async (conCargando = true) => {
       if (!manifiestoId) {
@@ -79,20 +83,26 @@ export default function MiRutaPage() {
       if (conCargando) setCargando(true);
       setError(null);
       try {
-        const [perfil, datos] = await Promise.all([
-          obtenerMiPerfilRepartidor(),
-          obtenerMiRuta(manifiestoId),
-        ]);
+        const [perfil, datos] = await conTiempoLimite(
+          Promise.all([obtenerMiPerfilRepartidor(), obtenerMiRuta(manifiestoId)]),
+          TIEMPO_MAXIMO_CARGA
+        );
         setRepartidor(perfil.repartidor);
         setMiRuta(datos);
         ultimaCarga.current = Date.now();
         return true;
       } catch (err: any) {
-        // 403: la cuenta no tiene repartidor vinculado (o se le borró).
-        setMiRuta(null);
-        setError(
-          err?.response?.data?.detail || "No se pudo cargar tu ruta de reparto."
-        );
+        // Un fallo al refrescar por detrás no borra la ruta que ya se ve: se
+        // avisa y se deja lo que había. Solo la primera carga llena la pantalla
+        // de error.
+        if (conCargando) {
+          // 403: la cuenta no tiene repartidor vinculado (o se le borró).
+          setMiRuta(null);
+          setError(
+            err?.response?.data?.detail ||
+              "No se pudo cargar tu ruta de reparto."
+          );
+        }
         return false;
       } finally {
         setCargando(false);
@@ -107,23 +117,29 @@ export default function MiRutaPage() {
 
   // Vuelve a pedir la ruta y olvida las paradas ya cargadas: quien reparte
   // pudo cambiar el trabajo, y el texto de WhatsApp tiene que salir con lo de
-  // ahora, no con lo que había al abrir la pantalla.
+  // ahora, no con lo que había al abrir la pantalla. Solo el botón muestra el
+  // aviso de «Actualizando…»; el refresco al volver a la pestaña es callado.
   const actualizar = useCallback(
     async (avisar: boolean) => {
-      if (!manifiestoId || actualizando) return;
-      setActualizando(true);
-      setDetalles({});
-      setAbierta(null);
-      const bien = await cargar(false);
-      setActualizando(false);
-      if (!avisar) return;
-      toast[bien ? "success" : "error"](
-        bien
-          ? "Ruta actualizada: ya ves tus paradas de ahora."
-          : "No se pudo actualizar la ruta. Vuelve a intentarlo."
-      );
+      if (!manifiestoId || refrescando.current) return;
+      refrescando.current = true;
+      if (avisar) setActualizando(true);
+      try {
+        setDetalles({});
+        setAbierta(null);
+        const bien = await cargar(false);
+        if (!avisar) return;
+        toast[bien ? "success" : "error"](
+          bien
+            ? "Ruta actualizada: ya ves tus paradas de ahora."
+            : "No se pudo actualizar la ruta. Vuelve a intentarlo."
+        );
+      } finally {
+        refrescando.current = false;
+        if (avisar) setActualizando(false);
+      }
     },
-    [manifiestoId, actualizando, cargar]
+    [manifiestoId, cargar]
   );
 
   // Al volver a la pestaña se refresca solo si pasó un minuto largo: el
@@ -544,6 +560,30 @@ export default function MiRutaPage() {
       )}
     </div>
   );
+}
+
+// Segundos que se espera la ruta antes de darla por fallida.
+const TIEMPO_MAXIMO_CARGA = 20_000;
+
+// Una petición que no responde no puede dejar la pantalla esperando para
+// siempre: pasado el tiempo, se rechaza y quien llama decide qué hacer.
+function conTiempoLimite<T>(promesa: Promise<T>, ms: number): Promise<T> {
+  return new Promise((resolver, rechazar) => {
+    const reloj = setTimeout(
+      () => rechazar(new Error("La petición tardó demasiado.")),
+      ms
+    );
+    promesa.then(
+      (valor) => {
+        clearTimeout(reloj);
+        resolver(valor);
+      },
+      (error) => {
+        clearTimeout(reloj);
+        rechazar(error);
+      }
+    );
+  });
 }
 
 /** Paradas que coinciden con la búsqueda, agrupadas por provincia. */

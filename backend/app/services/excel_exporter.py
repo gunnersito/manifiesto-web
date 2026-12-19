@@ -110,26 +110,27 @@ def _escribir_pie(hoja, filas, fila_inicial):
 def _agregar_totales(ws, total_paradas, total_bultos, importes=None):
     """
     Añade las filas de totales al pie de una hoja, en este orden: totales de la
-    provincia, paradas y bultos de la ciudad y de los municipios, y totales a
-    pagar. `importes` lleva lo que se paga por las paradas (todas y solo las
-    entregadas), si la hoja tiene tarifas. El importe va en dólares.
+    provincia (bultos y paradas), bultos de la ciudad y de los municipios,
+    paradas de la ciudad y de los municipios, y totales a pagar. `importes`
+    lleva lo que se paga por las paradas (todas y solo las entregadas), si la
+    hoja tiene tarifas. El importe va en dólares.
     """
     filas = [
-        ("TOTAL PARADAS PROVINCIA:", total_paradas, False, False),
         ("TOTAL BULTOS PROVINCIA:", total_bultos, False, False),
+        ("TOTAL PARADAS PROVINCIA:", total_paradas, False, False),
     ]
 
     if importes:
         filas += [
-            ("PARADAS CIUDAD:", importes["paradas_ciudad"], False, False),
             ("BULTOS CIUDAD:", importes["bultos_ciudad"], False, False),
-            ("PARADAS MUNICIPIOS:", importes["paradas_municipios"], False, False),
             (
                 "BULTOS MUNICIPIOS:",
                 importes["bultos_municipios"],
                 False,
                 False,
             ),
+            ("PARADAS CIUDAD:", importes["paradas_ciudad"], False, False),
+            ("PARADAS MUNICIPIOS:", importes["paradas_municipios"], False, False),
             ("TOTAL A PAGAR CIUDAD:", importes["importe_ciudad"], True, False),
             (
                 "TOTAL A PAGAR MUNICIPIOS:",

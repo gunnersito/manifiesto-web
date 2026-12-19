@@ -242,19 +242,19 @@ def test_el_pie_del_excel_desglosa_ciudad_y_municipios_en_orden():
 
     etiquetas = [hoja.cell(row=fila, column=1).value for fila in range(3, 13)]
     assert etiquetas == [
-        "TOTAL PARADAS PROVINCIA:",
         "TOTAL BULTOS PROVINCIA:",
-        "PARADAS CIUDAD:",
+        "TOTAL PARADAS PROVINCIA:",
         "BULTOS CIUDAD:",
-        "PARADAS MUNICIPIOS:",
         "BULTOS MUNICIPIOS:",
+        "PARADAS CIUDAD:",
+        "PARADAS MUNICIPIOS:",
         "TOTAL A PAGAR CIUDAD:",
         "TOTAL A PAGAR MUNICIPIOS:",
         "TOTAL A PAGAR (USD):",
         "A PAGAR AL REPARTIDOR (ENTREGADAS, USD):",
     ]
     valores = [hoja.cell(row=fila, column=4).value for fila in range(3, 13)]
-    assert valores == [13, 19, 1, 3, 2, 9, 5.0, 20.0, 25.0, 15.0]
+    assert valores == [19, 13, 3, 9, 1, 2, 5.0, 20.0, 25.0, 15.0]
 
     # La etiqueta ocupa A:C y el valor va en D, para que el texto no se corte
     # contra el número en hojas cuya primera columna es estrecha.

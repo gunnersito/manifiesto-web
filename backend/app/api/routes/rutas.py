@@ -46,6 +46,7 @@ from app.core.database import (
     obtener_correcciones,
     obtener_geocodificaciones,
     obtener_hbls_de_provincia,
+    obtener_manifiesto,
     obtener_salida,
     provincias_de_repartidor,
     repartidor_de_usuario,
@@ -455,7 +456,9 @@ def mi_ruta_completa_excel(
             detail="No tienes provincias asignadas en este manifiesto",
         )
 
-    excel = exportar_rutas_repartidor_excel(rutas)
+    excel = exportar_rutas_repartidor_excel(
+        rutas, manifiesto=_nombre_de_manifiesto(manifiesto_id)
+    )
     return Response(
         content=excel,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -491,7 +494,9 @@ def mi_ruta_de_provincia_excel(
     """Descarga la provincia del repartidor con sus paradas, HBL y bultos."""
     nombre = user["repartidor"]
     ruta = _ruta_calculada(manifiesto_id, nombre, provincia, False)
-    excel = exportar_ruta_repartidor_excel(ruta)
+    excel = exportar_ruta_repartidor_excel(
+        ruta, manifiesto=_nombre_de_manifiesto(manifiesto_id)
+    )
 
     return Response(
         content=excel,
@@ -716,6 +721,17 @@ def _ruta_calculada(
     }
 
 
+def _nombre_de_manifiesto(manifiesto_id: int) -> str:
+    """Nombre del manifiesto sin extensión, para la cabecera de la hoja."""
+    try:
+        meta = obtener_manifiesto(manifiesto_id)
+    except Exception:
+        meta = None
+    nombre = (meta or {}).get("nombre_archivo") or ""
+    nombre = re.sub(r"\.(xlsx|xls)$", "", nombre, flags=re.IGNORECASE).strip()
+    return nombre or f"Manifiesto_{manifiesto_id}"
+
+
 def _nombre_de_archivo(nombre: str, provincia: str) -> str:
     """Nombre del Excel de la ruta, sin caracteres que molesten al guardarlo."""
     partes = [
@@ -778,7 +794,9 @@ def exportar_ruta_de_repartidor(
     """
     _exigir_ruta_propia(payload, nombre)
     ruta = _ruta_calculada(manifiesto_id, nombre, provincia, False)
-    excel = exportar_ruta_repartidor_excel(ruta)
+    excel = exportar_ruta_repartidor_excel(
+        ruta, manifiesto=_nombre_de_manifiesto(manifiesto_id)
+    )
 
     return Response(
         content=excel,

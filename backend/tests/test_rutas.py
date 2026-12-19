@@ -382,6 +382,9 @@ def test_el_excel_de_la_ruta_lleva_todos_los_estados(monkeypatch):
         }
 
     monkeypatch.setattr(rutas_api, "_ruta_calculada", ruta_completa)
+    monkeypatch.setattr(
+        rutas_api, "_nombre_de_manifiesto", lambda _id: "Manifiesto_7"
+    )
     # La sesión se pasa explícita: se llama a la función sin pasar por FastAPI.
     respuesta = rutas_api.exportar_ruta_de_repartidor(
         7, "Luis", "PINAR DEL RIO", payload={"role": "admin", "sub": "admin"}
@@ -391,14 +394,16 @@ def test_el_excel_de_la_ruta_lleva_todos_los_estados(monkeypatch):
     assert pedidas == [False]
 
     hoja = load_workbook(io.BytesIO(respuesta.body))["Ruta Luis"]
+    # La fila 1 lleva el manifiesto; la cabecera de la tabla va en la 2.
+    assert hoja["A1"].value == "Manifiesto_7"
     filas = [
         fila
-        for fila in hoja.iter_rows(min_row=2, values_only=True)
+        for fila in hoja.iter_rows(min_row=3, values_only=True)
         if isinstance(fila[0], int)
     ]
     assert [fila[0] for fila in filas] == [1, 2, 3]
     # Se busca por el nombre de la columna: el orden de la hoja puede cambiar.
-    columnas = [celda.value for celda in hoja[1]]
+    columnas = [celda.value for celda in hoja[2]]
     assert [fila[columnas.index("Estado")] for fila in filas] == [
         "Entregada",
         "Pendiente",

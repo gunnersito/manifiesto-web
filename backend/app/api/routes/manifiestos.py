@@ -276,13 +276,14 @@ async def exportar_provincia_por_id(
     df_prov = df[df[COL_PROVINCIA] == provincia]
     if len(df_prov) == 0: raise HTTPException(status_code=404, detail="Provincia no encontrada")
 
+    meta = obtener_manifiesto(manifiesto_id)
+    nombre_base = meta["nombre_archivo"].replace(".xlsx", "").replace(".xls", "") if meta else str(manifiesto_id)
     excel_bytes = exportar_provincia_excel(
         df_prov,
         obtener_tarifas(),
         con_tarifas=payload.get("role") == "admin",
+        manifiesto=nombre_base,
     )
-    meta = obtener_manifiesto(manifiesto_id)
-    nombre_base = meta["nombre_archivo"].replace(".xlsx", "").replace(".xls", "") if meta else str(manifiesto_id)
     return Response(content=excel_bytes, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", headers={"Content-Disposition": f'attachment; filename="manifiesto_{provincia}_{nombre_base}.xlsx"'})
 
 @router.post(
@@ -295,9 +296,11 @@ async def exportar_ruta_por_id(manifiesto_id: int, provincia: str):
     df_prov = df[df[COL_PROVINCIA] == provincia]
     if len(df_prov) == 0: raise HTTPException(status_code=404, detail="Provincia no encontrada")
 
-    excel_bytes = exportar_hoja_ruta_excel(df_prov, obtener_tarifas())
     meta = obtener_manifiesto(manifiesto_id)
     nombre_base = meta["nombre_archivo"].replace(".xlsx", "").replace(".xls", "") if meta else str(manifiesto_id)
+    excel_bytes = exportar_hoja_ruta_excel(
+        df_prov, obtener_tarifas(), manifiesto=nombre_base
+    )
     return Response(content=excel_bytes, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", headers={"Content-Disposition": f'attachment; filename="ruta_{provincia}_{nombre_base}.xlsx"'})
 
 @router.post(
@@ -310,9 +313,11 @@ async def exportar_municipios_por_id(manifiesto_id: int, provincia: str):
     df_prov = df[df[COL_PROVINCIA] == provincia]
     if len(df_prov) == 0: raise HTTPException(status_code=404, detail="Provincia no encontrada")
 
-    excel_bytes = exportar_por_municipios_excel(df_prov, obtener_tarifas())
     meta = obtener_manifiesto(manifiesto_id)
     nombre_base = meta["nombre_archivo"].replace(".xlsx", "").replace(".xls", "") if meta else str(manifiesto_id)
+    excel_bytes = exportar_por_municipios_excel(
+        df_prov, obtener_tarifas(), manifiesto=nombre_base
+    )
     return Response(content=excel_bytes, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", headers={"Content-Disposition": f'attachment; filename="manifiesto_{provincia}_municipios_{nombre_base}.xlsx"'})
 
 @router.post("/exportar-todas-por-id/{manifiesto_id}")
@@ -323,14 +328,15 @@ async def exportar_todas_por_id(
     df = _df_exportacion(manifiesto_id)
 
     provincias = ordenar_provincias(df[COL_PROVINCIA].dropna().unique().tolist())
+    meta = obtener_manifiesto(manifiesto_id)
+    nombre_base = meta["nombre_archivo"].replace(".xlsx", "").replace(".xls", "") if meta else str(manifiesto_id)
     excel_bytes = exportar_todas_provincias_excel(
         df,
         provincias,
         obtener_tarifas(),
         con_tarifas=payload.get("role") == "admin",
+        manifiesto=nombre_base,
     )
-    meta = obtener_manifiesto(manifiesto_id)
-    nombre_base = meta["nombre_archivo"].replace(".xlsx", "").replace(".xls", "") if meta else str(manifiesto_id)
     return Response(content=excel_bytes, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", headers={"Content-Disposition": f'attachment; filename="manifiesto_todas_provincias_{nombre_base}.xlsx"'})
 
 @router.get("/exportar-mis-municipios/{manifiesto_id}")
@@ -355,11 +361,15 @@ def exportar_manifiesto_de_mis_municipios(
         )
 
     provincias = ordenar_provincias(df[COL_PROVINCIA].dropna().unique().tolist())
-    excel_bytes = exportar_todas_provincias_excel(
-        df, provincias, obtener_tarifas(), con_tarifas=False
-    )
     meta = obtener_manifiesto(manifiesto_id)
     nombre_base = meta["nombre_archivo"].replace(".xlsx", "").replace(".xls", "") if meta else str(manifiesto_id)
+    excel_bytes = exportar_todas_provincias_excel(
+        df,
+        provincias,
+        obtener_tarifas(),
+        con_tarifas=False,
+        manifiesto=nombre_base,
+    )
     repartidor_archivo = nombre.replace(" ", "_")
     return Response(
         content=excel_bytes,

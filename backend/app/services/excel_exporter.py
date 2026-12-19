@@ -24,15 +24,17 @@ from app.services.tarifas_service import (
 # ============================================================
 # UTILIDADES DE FORMATO
 # ============================================================
-def _formatear_hoja(writer, sheet_name):
+def _formatear_hoja(writer, sheet_name, fila_cabecera=1):
     """Aplica formato de encabezado y ancho de columnas a una hoja."""
     wb = writer.book
     ws = wb[sheet_name]
-    for cell in ws[1]:
+    for cell in ws[fila_cabecera]:
         cell.font = Font(bold=True, color="FFFFFF")
         cell.fill = PatternFill("solid", fgColor="305496")
         cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
-    for col_idx, col in enumerate(ws.iter_cols(min_row=1, max_row=1), start=1):
+    for col_idx, col in enumerate(
+        ws.iter_cols(min_row=fila_cabecera, max_row=fila_cabecera), start=1
+    ):
         max_len = max((len(str(c.value)) for c in col if c.value), default=10)
         ws.column_dimensions[get_column_letter(col_idx)].width = min(max_len + 4, 45)
 
@@ -46,6 +48,40 @@ GRIS_PIE = "F2F2F2"
 VERDE_TOTAL = "E6F4EA"
 TINTA = "333333"
 TINTA_TOTAL = "14532D"
+
+# Fila donde va el nombre del manifiesto, encima de la cabecera de la tabla.
+FILA_TITULO = 1
+
+
+def _titulo_de_hoja(hoja, manifiesto):
+    """Escribe el nombre del manifiesto en la primera fila de la hoja.
+
+    Devuelve la fila donde empieza la cabecera de la tabla: la 2 si hay título
+    y la 1 si la hoja no lleva manifiesto.
+    """
+    if not manifiesto:
+        return FILA_TITULO
+    celda = hoja.cell(row=FILA_TITULO, column=1, value=manifiesto)
+    celda.font = Font(bold=True, size=12, color=TINTA)
+    celda.alignment = Alignment(horizontal="left", vertical="center")
+    return FILA_TITULO + 1
+
+
+def _escribir_tabla(writer, tabla, nombre_hoja, manifiesto=None):
+    """Escribe una tabla con el manifiesto encima y formatea la cabecera.
+
+    Devuelve la hoja y la fila de la cabecera de la tabla.
+    """
+    tabla.to_excel(
+        writer,
+        sheet_name=nombre_hoja,
+        index=False,
+        startrow=FILA_TITULO if manifiesto else 0,
+    )
+    hoja = writer.book[nombre_hoja]
+    cabecera = _titulo_de_hoja(hoja, manifiesto)
+    _formatear_hoja(writer, nombre_hoja, fila_cabecera=cabecera)
+    return hoja, cabecera
 
 
 def _ancho_para_el_valor(filas) -> int:
@@ -150,12 +186,14 @@ def _agregar_totales(ws, total_paradas, total_bultos, importes=None):
     _escribir_pie(ws, filas, ws.max_row + 2)
 
 
-def _moneda_en_columna(ws, nombre="Importe (USD)"):
+def _moneda_en_columna(ws, nombre="Importe (USD)", fila_cabecera=1):
     """Da formato de moneda (USD) a una columna de importes, si la hoja la tiene."""
-    for celda in ws[1]:
+    for celda in ws[fila_cabecera]:
         if celda.value != nombre:
             continue
-        for fila in ws.iter_rows(min_row=2, min_col=celda.column, max_col=celda.column):
+        for fila in ws.iter_rows(
+            min_row=fila_cabecera + 1, min_col=celda.column, max_col=celda.column
+        ):
             for c in fila:
                 if isinstance(c.value, (int, float)):
                     c.number_format = MONEDA_USD
@@ -170,6 +208,7 @@ def exportar_provincia_excel(
     tarifas: dict | None = None,
     con_importes: bool = True,
     con_tarifas: bool = True,
+    manifiesto: str | None = None,
 ) -> bytes:
     """
     Genera un Excel con el detalle de la provincia + hoja de Paradas + totales.
@@ -200,16 +239,14 @@ def exportar_provincia_excel(
 
     with pd.ExcelWriter(output, engine="openpyxl") as writer:
         # --- Hoja 1: Detalle ---
-        detalle.to_excel(writer, sheet_name=nombre_detalle, index=False)
-        _formatear_hoja(writer, nombre_detalle)
-        _agregar_totales(
-            writer.book[nombre_detalle], total_paradas, total_bultos, importes
-        )
+        hoja, _ = _escribir_tabla(writer, detalle, nombre_detalle, manifiesto)
+        _agregar_totales(hoja, total_paradas, total_bultos, importes)
 
         # --- Hoja 2: Paradas (resumen) ---
-        resumen.to_excel(writer, sheet_name=nombre_resumen, index=False)
-        _formatear_hoja(writer, nombre_resumen)
-        _moneda_en_columna(writer.book[nombre_resumen])
+        hoja_resumen, cabecera = _escribir_tabla(
+            writer, resumen, nombre_resumen, manifiesto
+        )
+        _moneda_en_columna(hoja_resumen, fila_cabecera=cabecera)
 
     output.seek(0)
     return output.getvalue()
@@ -219,7 +256,9 @@ def exportar_provincia_excel(
 # EXPORTAR HOJA DE RUTA (simplificada para el repartidor)
 # ============================================================
 def exportar_hoja_ruta_excel(
-    df: pd.DataFrame, tarifas: dict | None = None
+    df: pd.DataFrame,
+    tarifas: dict | None = None,
+    manifiesto: str | None = None,
 ) -> bytes:
     """
     Genera la hoja de ruta para el repartidor.
@@ -266,14 +305,14 @@ def exportar_hoja_ruta_excel(
     importes = totales_de_resumen(resumen)
 
     with pd.ExcelWriter(output, engine="openpyxl") as writer:
-        df_salida.to_excel(writer, sheet_name=nombre_hoja, index=False)
-        _formatear_hoja(writer, nombre_hoja)
-        _agregar_totales(writer.book[nombre_hoja], total_paradas, total_bultos, importes)
+        hoja, _ = _escribir_tabla(writer, df_salida, nombre_hoja, manifiesto)
+        _agregar_totales(hoja, total_paradas, total_bultos, importes)
 
         # Hoja 2: Paradas (resumen)
-        resumen.to_excel(writer, sheet_name="Paradas", index=False)
-        _formatear_hoja(writer, "Paradas")
-        _moneda_en_columna(writer.book["Paradas"])
+        hoja_resumen, cabecera = _escribir_tabla(
+            writer, resumen, "Paradas", manifiesto
+        )
+        _moneda_en_columna(hoja_resumen, fila_cabecera=cabecera)
 
     output.seek(0)
     return output.getvalue()
@@ -288,6 +327,7 @@ def exportar_todas_provincias_excel(
     tarifas: dict | None = None,
     con_importes: bool = True,
     con_tarifas: bool = True,
+    manifiesto: str | None = None,
 ) -> bytes:
     """
     Genera un Excel con una hoja por provincia + hoja Resumen General, con el
@@ -318,11 +358,8 @@ def exportar_todas_provincias_excel(
             )
 
             nombre_hoja = str(prov)[:31]
-            detalle.to_excel(writer, sheet_name=nombre_hoja, index=False)
-            _formatear_hoja(writer, nombre_hoja)
-            _agregar_totales(
-                writer.book[nombre_hoja], total_p, total_b, importes
-            )
+            hoja, _ = _escribir_tabla(writer, detalle, nombre_hoja, manifiesto)
+            _agregar_totales(hoja, total_p, total_b, importes)
 
             fila_resumen = {
                 "Provincia": prov,
@@ -339,11 +376,11 @@ def exportar_todas_provincias_excel(
 
         # Hoja Resumen General al final
         df_resumen = pd.DataFrame(resumen_general)
-        df_resumen.to_excel(writer, sheet_name="Resumen General", index=False)
-        _formatear_hoja(writer, "Resumen General")
+        hoja_resumen, _ = _escribir_tabla(
+            writer, df_resumen, "Resumen General", manifiesto
+        )
 
         if len(df_resumen):
-            hoja_resumen = writer.book["Resumen General"]
             fila_total = hoja_resumen.max_row + 2
             hoja_resumen.cell(
                 row=fila_total, column=1, value="TOTAL MANIFIESTO:"
@@ -371,7 +408,9 @@ def exportar_todas_provincias_excel(
 # EXPORTAR POR MUNICIPIOS (una hoja por municipio)
 # ============================================================
 def exportar_por_municipios_excel(
-    df_prov: pd.DataFrame, tarifas: dict | None = None
+    df_prov: pd.DataFrame,
+    tarifas: dict | None = None,
+    manifiesto: str | None = None,
 ) -> bytes:
     """
     Genera un Excel con:
@@ -388,7 +427,12 @@ def exportar_por_municipios_excel(
     with pd.ExcelWriter(output, engine="openpyxl") as writer:
         # 1. Reservar la primera hoja para "Resumen General" (se llenará al final)
         df_temp = pd.DataFrame({"Aviso": ["Pendiente"]})
-        df_temp.to_excel(writer, sheet_name="Resumen General", index=False)
+        df_temp.to_excel(
+            writer,
+            sheet_name="Resumen General",
+            index=False,
+            startrow=FILA_TITULO if manifiesto else 0,
+        )
 
         # 2. Generar una hoja por municipio
         for muni in municipios:
@@ -407,11 +451,8 @@ def exportar_por_municipios_excel(
             # Nombre de hoja seguro para Excel
             nombre_hoja = re.sub(r"[\\/*?:\[\]]", "_", str(muni))[:31]
 
-            detalle.to_excel(writer, sheet_name=nombre_hoja, index=False)
-            _formatear_hoja(writer, nombre_hoja)
-            _agregar_totales(
-                writer.book[nombre_hoja], total_p, total_b, importes
-            )
+            hoja, _ = _escribir_tabla(writer, detalle, nombre_hoja, manifiesto)
+            _agregar_totales(hoja, total_p, total_b, importes)
 
             # Totales para el resumen general
             peso_total = 0
@@ -437,6 +478,8 @@ def exportar_por_municipios_excel(
             for cell in row:
                 cell.value = None
 
+        cabecera = _titulo_de_hoja(ws, manifiesto)
+
         # Escribir encabezados
         headers = [
             "Municipio", "Total HBLs", "Total Bultos", "Total Paradas",
@@ -444,23 +487,25 @@ def exportar_por_municipios_excel(
             "A pagar entregadas (USD)",
         ]
         for j, h in enumerate(headers, start=1):
-            cell = ws.cell(row=1, column=j, value=h)
+            cell = ws.cell(row=cabecera, column=j, value=h)
             cell.font = Font(bold=True, color="FFFFFF")
             cell.fill = PatternFill("solid", fgColor="305496")
             cell.alignment = Alignment(horizontal="center", vertical="center")
 
         # Escribir datos
-        for i, fila in enumerate(resumen, start=2):
+        for i, fila in enumerate(resumen, start=cabecera + 1):
             for j, h in enumerate(headers, start=1):
                 ws.cell(row=i, column=j, value=fila[h])
 
         # Ancho de columnas del resumen
-        for col_idx, col in enumerate(ws.iter_cols(min_row=1, max_row=1), start=1):
+        for col_idx, col in enumerate(
+            ws.iter_cols(min_row=cabecera, max_row=cabecera), start=1
+        ):
             max_len = max((len(str(c.value)) for c in col if c.value), default=10)
             ws.column_dimensions[get_column_letter(col_idx)].width = min(max_len + 4, 30)
 
         # Totales generales al pie
-        fila_total = len(resumen) + 3
+        fila_total = cabecera + len(resumen) + 2
         ws.cell(row=fila_total, column=1,
                 value="TOTAL PROVINCIA:").font = Font(bold=True)
 
@@ -613,22 +658,29 @@ ANCHOS_RUTA = {
 }
 
 
-def _preparar_ruta_para_imprimir(hoja, columnas: list, filas: int, nota: int) -> None:
+def _preparar_ruta_para_imprimir(
+    hoja, columnas: list, filas: int, nota: int, fila_cabecera: int = 1
+) -> None:
     """Deja la hoja lista para imprimir y llevar encima.
 
     Congela la cabecera y la columna de la parada, activa el autofiltro sobre
     los datos (sin incluir el pie de totales), repite la cabecera en cada
     página y ajusta la impresión a una hoja de ancho en A4 horizontal.
     """
-    hoja.freeze_panes = "B2"
+    hoja.freeze_panes = f"B{fila_cabecera + 1}"
     if filas > 0:
-        hoja.auto_filter.ref = f"A1:{get_column_letter(len(columnas))}{filas + 1}"
+        hoja.auto_filter.ref = (
+            f"A{fila_cabecera}:{get_column_letter(len(columnas))}"
+            f"{fila_cabecera + filas}"
+        )
 
     for indice, columna in enumerate(columnas, start=1):
         ancho = ANCHOS_RUTA.get(columna)
         if ancho:
             hoja.column_dimensions[get_column_letter(indice)].width = ancho
-    for fila in hoja.iter_rows(min_row=2, max_row=filas + 1):
+    for fila in hoja.iter_rows(
+        min_row=fila_cabecera + 1, max_row=fila_cabecera + filas
+    ):
         for celda in fila:
             celda.alignment = Alignment(vertical="top", wrap_text=True)
 
@@ -643,7 +695,8 @@ def _preparar_ruta_para_imprimir(hoja, columnas: list, filas: int, nota: int) ->
         )
         hoja.row_dimensions[nota].height = 30
 
-    hoja.print_title_rows = "1:1"
+    # Al imprimir se repite la cabecera; si hay título, también el manifiesto.
+    hoja.print_title_rows = f"1:{fila_cabecera}" if fila_cabecera > 1 else "1:1"
     hoja.print_options.horizontalCentered = True
     hoja.page_setup.orientation = "landscape"
     hoja.page_setup.paperSize = hoja.PAPERSIZE_A4
@@ -720,22 +773,26 @@ def _nombre_de_hoja(texto: str) -> str:
 
 
 def _hoja_de_ruta(
-    writer, ruta: dict, nombre_hoja: str, con_tarifas: bool = True
+    writer,
+    ruta: dict,
+    nombre_hoja: str,
+    con_tarifas: bool = True,
+    manifiesto: str | None = None,
 ) -> None:
     """Escribe la hoja de una ruta, lista para imprimir, con su nombre."""
     tabla = _tabla_de_ruta(ruta, con_tarifas)
 
-    tabla.to_excel(writer, sheet_name=nombre_hoja, index=False)
-    _formatear_hoja(writer, nombre_hoja)
-    hoja = writer.book[nombre_hoja]
+    hoja, cabecera = _escribir_tabla(writer, tabla, nombre_hoja, manifiesto)
     if con_tarifas:
-        _moneda_en_columna(hoja)
+        _moneda_en_columna(hoja, fila_cabecera=cabecera)
     nota = _agregar_totales_ruta(hoja, ruta)
     columnas = COLUMNAS_RUTA if con_tarifas else COLUMNAS_RUTA_REPARTIDOR
-    _preparar_ruta_para_imprimir(hoja, columnas, len(tabla), nota)
+    _preparar_ruta_para_imprimir(
+        hoja, columnas, len(tabla), nota, fila_cabecera=cabecera
+    )
 
 
-def exportar_ruta_repartidor_excel(ruta: dict) -> bytes:
+def exportar_ruta_repartidor_excel(ruta: dict, manifiesto: str | None = None) -> bytes:
     """
     Excel de la ruta de un repartidor, en el mismo orden que la pantalla.
 
@@ -751,13 +808,16 @@ def exportar_ruta_repartidor_excel(ruta: dict) -> bytes:
             ruta,
             _nombre_de_hoja(f"Ruta {ruta['repartidor']}"),
             con_tarifas=False,
+            manifiesto=manifiesto,
         )
 
     output.seek(0)
     return output.getvalue()
 
 
-def exportar_rutas_repartidor_excel(rutas: list[dict]) -> bytes:
+def exportar_rutas_repartidor_excel(
+    rutas: list[dict], manifiesto: str | None = None
+) -> bytes:
     """
     Excel con todas las provincias asignadas a un repartidor.
 
@@ -774,6 +834,7 @@ def exportar_rutas_repartidor_excel(rutas: list[dict]) -> bytes:
                 ruta,
                 _nombre_de_hoja(f"Ruta {ruta['provincia']}"),
                 con_tarifas=False,
+                manifiesto=manifiesto,
             )
             resumen.append(
                 {
@@ -790,11 +851,11 @@ def exportar_rutas_repartidor_excel(rutas: list[dict]) -> bytes:
 
         nombre_resumen = "Resumen"
         tabla = pd.DataFrame(resumen)
-        tabla.to_excel(writer, sheet_name=nombre_resumen, index=False)
-        _formatear_hoja(writer, nombre_resumen)
-        hoja = writer.book[nombre_resumen]
-        _moneda_en_columna(hoja, "Total a pagar (USD)")
-        _moneda_en_columna(hoja, "A pagar entregadas (USD)")
+        hoja, cabecera = _escribir_tabla(
+            writer, tabla, nombre_resumen, manifiesto
+        )
+        _moneda_en_columna(hoja, "Total a pagar (USD)", cabecera)
+        _moneda_en_columna(hoja, "A pagar entregadas (USD)", cabecera)
 
         # Fila de totales, con el mismo verde de cierre de los demás pies.
         fila = hoja.max_row + 2

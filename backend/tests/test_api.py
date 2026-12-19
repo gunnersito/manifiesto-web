@@ -553,8 +553,11 @@ def test_las_exportaciones_salen_de_la_tabla_hbls(cliente):
         assert respuesta.content[:2] == b"PK"
         respuestas[ruta] = respuesta
 
+    # La fila 1 lleva el nombre del manifiesto: la tabla empieza en la fila 2.
     detalle = pd.read_excel(
-        BytesIO(respuestas["exportar-por-id"].content), sheet_name="PROVINCIA-PRUEBA"
+        BytesIO(respuestas["exportar-por-id"].content),
+        sheet_name="PROVINCIA-PRUEBA",
+        header=1,
     )
     assert list(detalle["HBL Número"][:3]) == HBL_PARADA
     # Las columnas del Excel sin campo propio en `hbls` viajan en la exportación.
@@ -563,7 +566,7 @@ def test_las_exportaciones_salen_de_la_tabla_hbls(cliente):
 
     todas = cliente.post(f"/api/manifiestos/exportar-todas-por-id/{manifiesto_id}")
     assert todas.status_code == 200, todas.text
-    hojas = pd.read_excel(BytesIO(todas.content), sheet_name=None)
+    hojas = pd.read_excel(BytesIO(todas.content), sheet_name=None, header=1)
     assert "PROVINCIA-PRUEBA" in hojas
     resumen = hojas["Resumen General"]
     assert resumen["Total HBLs"].iloc[0] == 3
@@ -691,7 +694,7 @@ def test_una_exportacion_rellena_los_extra_de_un_manifiesto_antiguo(cliente, mon
     assert segunda.status_code == 200, segunda.text
     assert len(lecturas) == 1
 
-    detalle = pd.read_excel(BytesIO(segunda.content), sheet_name=0)
+    detalle = pd.read_excel(BytesIO(segunda.content), sheet_name=0, header=1)
     assert list(detalle["M3"][:3]) == [1.0, 1.0, 1.0]
 
 
@@ -1075,9 +1078,10 @@ def test_el_repartidor_descarga_todas_sus_provincias_en_un_excel(cliente):
     assert libro.sheetnames == ["Resumen", "Ruta PROVINCIA-PRUEBA"]
 
     resumen = libro["Resumen"]
+    # Fila 1: nombre del manifiesto; fila 2: cabecera; fila 3: primera provincia.
     fila = {
         celda.value: valor.value
-        for celda, valor in zip(resumen[1], resumen[2])
+        for celda, valor in zip(resumen[2], resumen[3])
     }
     assert fila["Provincia"] == "PROVINCIA-PRUEBA"
     assert fila["Paradas"] == 2
@@ -1109,7 +1113,7 @@ def test_el_repartidor_descarga_el_manifiesto_de_sus_municipios(cliente):
     excel = cliente.get(f"/api/manifiestos/exportar-mis-municipios/{manifiesto_id}")
     assert excel.status_code == 200, excel.text
 
-    hojas = pd.read_excel(BytesIO(excel.content), sheet_name=None)
+    hojas = pd.read_excel(BytesIO(excel.content), sheet_name=None, header=1)
     assert list(hojas) == ["PROVINCIA-PRUEBA", "Resumen General"]
     hbls = list(hojas["PROVINCIA-PRUEBA"]["HBL Número"].dropna())
     assert hbls[:3] == HBL_PARADA
@@ -1330,9 +1334,11 @@ def test_el_invitado_baja_el_excel_con_importes_solo_en_el_pie(cliente):
     de_admin = cliente.post(url_provincia)
     assert de_admin.status_code == 200, de_admin.text
     hoja_admin = load_workbook(BytesIO(de_admin.content))["Paradas"]
-    assert "Importe (USD)" in [c.value for c in hoja_admin[1]]
+    assert "Importe (USD)" in [c.value for c in hoja_admin[2]]
     todas_admin = cliente.post(url_todas)
-    resumen_admin = pd.read_excel(BytesIO(todas_admin.content), sheet_name="Resumen General")
+    resumen_admin = pd.read_excel(
+        BytesIO(todas_admin.content), sheet_name="Resumen General", header=1
+    )
     assert "Total a pagar (USD)" in resumen_admin.columns
 
     _crear_guest(cliente)
@@ -1343,8 +1349,8 @@ def test_el_invitado_baja_el_excel_con_importes_solo_en_el_pie(cliente):
         assert de_invitado.status_code == 200, de_invitado.text
         libro_invitado = load_workbook(BytesIO(de_invitado.content))
         hoja = libro_invitado["Paradas"]
-        assert "Importe (USD)" not in [c.value for c in hoja[1]]
-        assert "Tipo de parada" not in [c.value for c in hoja[1]]
+        assert "Importe (USD)" not in [c.value for c in hoja[2]]
+        assert "Tipo de parada" not in [c.value for c in hoja[2]]
 
         # El pie del detalle sí lleva los importes, y los mismos que el admin.
         def pie(libro):
@@ -1372,10 +1378,10 @@ def test_el_invitado_baja_el_excel_con_importes_solo_en_el_pie(cliente):
 
         # Las filas del detalle son las mismas que las del admin.
         detalle_invitado = pd.read_excel(
-            BytesIO(de_invitado.content), sheet_name="PROVINCIA-PRUEBA"
+            BytesIO(de_invitado.content), sheet_name="PROVINCIA-PRUEBA", header=1
         )
         detalle_admin = pd.read_excel(
-            BytesIO(de_admin.content), sheet_name="PROVINCIA-PRUEBA"
+            BytesIO(de_admin.content), sheet_name="PROVINCIA-PRUEBA", header=1
         )
         assert list(detalle_invitado["HBL Número"][:3]) == list(
             detalle_admin["HBL Número"][:3]
@@ -1383,7 +1389,9 @@ def test_el_invitado_baja_el_excel_con_importes_solo_en_el_pie(cliente):
 
         todas = cliente.post(url_todas)
         assert todas.status_code == 200, todas.text
-        resumen = pd.read_excel(BytesIO(todas.content), sheet_name="Resumen General")
+        resumen = pd.read_excel(
+            BytesIO(todas.content), sheet_name="Resumen General", header=1
+        )
         assert "Total a pagar (USD)" not in resumen.columns
         assert "A pagar entregadas (USD)" not in resumen.columns
     finally:

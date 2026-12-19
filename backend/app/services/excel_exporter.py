@@ -25,9 +25,14 @@ from app.services.tarifas_service import (
 # UTILIDADES DE FORMATO
 # ============================================================
 def _formatear_hoja(writer, sheet_name, fila_cabecera=1):
-    """Aplica formato de encabezado y ancho de columnas a una hoja."""
+    """Aplica formato de encabezado y ancho de columnas a una hoja.
+
+    Deja fijas las filas de arriba (el manifiesto y la cabecera) al hacer
+    scroll hacia abajo.
+    """
     wb = writer.book
     ws = wb[sheet_name]
+    ws.freeze_panes = f"A{fila_cabecera + 1}"
     for cell in ws[fila_cabecera]:
         cell.font = Font(bold=True, color="FFFFFF")
         cell.fill = PatternFill("solid", fgColor="305496")
@@ -479,6 +484,7 @@ def exportar_por_municipios_excel(
                 cell.value = None
 
         cabecera = _titulo_de_hoja(ws, manifiesto)
+        ws.freeze_panes = f"A{cabecera + 1}"
 
         # Escribir encabezados
         headers = [

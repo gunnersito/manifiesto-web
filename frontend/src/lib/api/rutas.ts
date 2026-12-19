@@ -55,8 +55,10 @@ export interface ParadaRuta {
   bultos: number;
   peso: number;
   estado: string;
-  tipo: "cabecera" | "municipio";
-  precio: number;
+  // El admin recibe el tipo y el precio de cada parada. El repartidor no ve
+  // tarifas: esas paradas llegan sin estos dos campos.
+  tipo?: "cabecera" | "municipio";
+  precio?: number;
   lat: number | null;
   lon: number | null;
   precision: "direccion" | "municipio" | "manual" | null;

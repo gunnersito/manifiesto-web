@@ -987,6 +987,10 @@ def test_mi_ruta_solo_trae_lo_asignado_a_la_cuenta(cliente):
     ]
     assert sorted(h for p in paradas for h in p["hbls"]) == sorted(HBL_PARADA)
     assert sum(p["bultos"] for p in paradas) == 3
+    # El repartidor no ve tarifas: ninguna parada lleva tipo ni precio.
+    for parada in paradas:
+        assert "precio" not in parada
+        assert "tipo" not in parada
 
     # Una provincia que existe pero es de otro no devuelve ninguna parada.
     ajena = cliente.get(
@@ -1112,6 +1116,17 @@ def test_el_repartidor_descarga_el_manifiesto_de_sus_municipios(cliente):
     assert "PRUEBA-PARADA-D" not in hbls
     resumen = hojas["Resumen General"]
     assert resumen["Provincia"].iloc[0] == "PROVINCIA-PRUEBA"
+    assert "Total a pagar (USD)" not in resumen.columns
+
+    # El pie de la hoja sí lleva los importes a pagar.
+    hoja = load_workbook(BytesIO(excel.content))["PROVINCIA-PRUEBA"]
+    etiquetas = [
+        hoja.cell(row=fila, column=1).value
+        for fila in range(1, hoja.max_row + 1)
+        if isinstance(hoja.cell(row=fila, column=1).value, str)
+    ]
+    assert "TOTAL A PAGAR CIUDAD:" in etiquetas
+    assert "TOTAL A PAGAR MUNICIPIOS:" in etiquetas
     assert resumen["Total HBLs"].iloc[0] == 3
 
     # Un manifiesto donde no tiene nada no genera un archivo vacío.
@@ -1304,9 +1319,9 @@ def test_el_invitado_no_ve_los_importes_de_la_provincia(cliente):
         _borrar_guest(cliente)
 
 
-def test_el_invitado_baja_el_excel_sin_importes(cliente):
-    # El invitado descarga el manifiesto entero, pero sin el pago: las tarifas
-    # son del admin. El admin sigue recibiendo la hoja con importes.
+def test_el_invitado_baja_el_excel_con_importes_solo_en_el_pie(cliente):
+    # El invitado no ve tarifas: descarga el manifiesto con los importes a pagar
+    # en el pie de cada hoja, pero sin el tipo ni el importe de cada parada.
     _login(cliente, *ADMIN)
     manifiesto_id = _crear_manifiesto_con_paradas()
     url_provincia = f"/api/manifiestos/exportar-por-id/{manifiesto_id}/PROVINCIA-PRUEBA"
@@ -1326,10 +1341,36 @@ def test_el_invitado_baja_el_excel_sin_importes(cliente):
 
         de_invitado = cliente.post(url_provincia)
         assert de_invitado.status_code == 200, de_invitado.text
-        hoja = load_workbook(BytesIO(de_invitado.content))["Paradas"]
+        libro_invitado = load_workbook(BytesIO(de_invitado.content))
+        hoja = libro_invitado["Paradas"]
         assert "Importe (USD)" not in [c.value for c in hoja[1]]
+        assert "Tipo de parada" not in [c.value for c in hoja[1]]
 
-        # Las filas del detalle son las mismas: solo cambia lo que se paga.
+        # El pie del detalle sí lleva los importes, y los mismos que el admin.
+        def pie(libro):
+            detalle = libro["PROVINCIA-PRUEBA"]
+            return {
+                detalle.cell(row=fila, column=1).value: detalle.cell(
+                    row=fila, column=4
+                ).value
+                for fila in range(1, detalle.max_row + 1)
+                if isinstance(detalle.cell(row=fila, column=1).value, str)
+                and detalle.cell(row=fila, column=1).value.endswith(":")
+            }
+
+        pie_admin = pie(load_workbook(BytesIO(de_admin.content)))
+        pie_invitado = pie(libro_invitado)
+        for etiqueta in (
+            "BULTOS CIUDAD:",
+            "BULTOS MUNICIPIOS:",
+            "TOTAL A PAGAR CIUDAD:",
+            "TOTAL A PAGAR MUNICIPIOS:",
+            "TOTAL A PAGAR (USD):",
+        ):
+            assert etiqueta in pie_invitado, etiqueta
+            assert pie_invitado[etiqueta] == pie_admin[etiqueta], etiqueta
+
+        # Las filas del detalle son las mismas que las del admin.
         detalle_invitado = pd.read_excel(
             BytesIO(de_invitado.content), sheet_name="PROVINCIA-PRUEBA"
         )

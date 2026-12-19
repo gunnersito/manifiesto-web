@@ -110,7 +110,7 @@ def _escribir_pie(hoja, filas, fila_inicial):
 def _agregar_totales(ws, total_paradas, total_bultos, importes=None):
     """
     Añade las filas de totales al pie de una hoja, en este orden: totales de la
-    provincia, paradas y pago de la ciudad y de los municipios, y totales a
+    provincia, paradas y bultos de la ciudad y de los municipios, y totales a
     pagar. `importes` lleva lo que se paga por las paradas (todas y solo las
     entregadas), si la hoja tiene tarifas. El importe va en dólares.
     """
@@ -122,7 +122,14 @@ def _agregar_totales(ws, total_paradas, total_bultos, importes=None):
     if importes:
         filas += [
             ("PARADAS CIUDAD:", importes["paradas_ciudad"], False, False),
+            ("BULTOS CIUDAD:", importes["bultos_ciudad"], False, False),
             ("PARADAS MUNICIPIOS:", importes["paradas_municipios"], False, False),
+            (
+                "BULTOS MUNICIPIOS:",
+                importes["bultos_municipios"],
+                False,
+                False,
+            ),
             ("TOTAL A PAGAR CIUDAD:", importes["importe_ciudad"], True, False),
             (
                 "TOTAL A PAGAR MUNICIPIOS:",
@@ -161,14 +168,16 @@ def exportar_provincia_excel(
     df_prov: pd.DataFrame,
     tarifas: dict | None = None,
     con_importes: bool = True,
+    con_tarifas: bool = True,
 ) -> bytes:
     """
     Genera un Excel con el detalle de la provincia + hoja de Paradas + totales.
     Retorna los bytes del archivo. La hoja de Paradas lleva el tipo de cada
     parada y su importe, y el pie el total a pagar.
 
-    Con `con_importes=False` (el invitado) no se añaden precios ni totales a
-    pagar: las tarifas son del admin.
+    `con_importes` añade los importes al pie. `con_tarifas` añade además el tipo
+    y el importe de cada parada en la hoja de Paradas: el invitado no los ve,
+    solo los totales del pie.
     """
     output = BytesIO()
     detalle = preparar_salida(df_prov).reset_index(drop=True)
@@ -181,9 +190,12 @@ def exportar_provincia_excel(
     nombre_resumen = "Paradas"
     resumen = resumen_paradas(df_prov)
     importes = None
-    if con_importes:
-        resumen = resumen_con_tarifas(resumen, provincia, tarifas)
-        importes = totales_de_resumen(resumen)
+    if con_importes or con_tarifas:
+        con_precios = resumen_con_tarifas(resumen, provincia, tarifas)
+        if con_tarifas:
+            resumen = con_precios
+        if con_importes:
+            importes = totales_de_resumen(con_precios)
 
     with pd.ExcelWriter(output, engine="openpyxl") as writer:
         # --- Hoja 1: Detalle ---
@@ -274,13 +286,15 @@ def exportar_todas_provincias_excel(
     provincias: list,
     tarifas: dict | None = None,
     con_importes: bool = True,
+    con_tarifas: bool = True,
 ) -> bytes:
     """
     Genera un Excel con una hoja por provincia + hoja Resumen General, con el
     total a pagar de cada provincia y el del manifiesto.
 
-    Con `con_importes=False` (el invitado) las hojas no llevan precios ni
-    totales a pagar: las tarifas son del admin.
+    `con_importes` añade los importes al pie de cada provincia. `con_tarifas`
+    añade además los importes a la hoja Resumen General: el invitado y el
+    repartidor no ven tarifas ni importes por provincia, solo el pie.
     """
     output = BytesIO()
     resumen_general = []
@@ -315,7 +329,7 @@ def exportar_todas_provincias_excel(
                 "Total Bultos": total_b,
                 "Total Paradas": total_p,
             }
-            if importes:
+            if importes and con_tarifas:
                 fila_resumen["Total a pagar (USD)"] = importes["total_importe"]
                 fila_resumen["A pagar entregadas (USD)"] = importes[
                     "importe_entregadas"
@@ -473,14 +487,21 @@ def exportar_por_municipios_excel(
 # ============================================================
 def _desglose_de_ruta(paradas: list[dict]) -> dict:
     """
-    Paradas e importe de la cabecera provincial (la ciudad) y del resto, sobre
-    las paradas que lleva la hoja.
+    Paradas, bultos e importe de la cabecera provincial (la ciudad) y del
+    resto, sobre las paradas que lleva la hoja.
     """
     ciudad = [p for p in paradas if p.get("tipo") == "cabecera"]
     municipios = [p for p in paradas if p.get("tipo") != "cabecera"]
+
+    def bultos(grupo):
+        total = sum(float(p.get("bultos") or 0) for p in grupo)
+        return int(total) if total.is_integer() else round(total, 2)
+
     return {
         "paradas_ciudad": len(ciudad),
         "paradas_municipios": len(municipios),
+        "bultos_ciudad": bultos(ciudad),
+        "bultos_municipios": bultos(municipios),
         "importe_ciudad": round(sum(float(p.get("precio") or 0) for p in ciudad), 2),
         "importe_municipios": round(
             sum(float(p.get("precio") or 0) for p in municipios), 2
@@ -491,8 +512,8 @@ def _desglose_de_ruta(paradas: list[dict]) -> dict:
 def _agregar_totales_ruta(hoja, ruta: dict) -> int:
     """Pie con el resumen de la ruta y el aviso de cómo se calculó.
 
-    Lleva el mismo desglose que los demás pies del Excel: paradas e importe de
-    la cabecera provincial (la ciudad) y del resto de municipios. La hoja trae
+    Lleva el mismo desglose que los demás pies del Excel: paradas, bultos e
+    importe de la cabecera provincial (la ciudad) y del resto de municipios. La hoja trae
     todas las paradas de la ruta, así que el total de las paradas y lo que se
     paga por ellas cuadran, y ``A PAGAR AL REPARTIDOR`` es la parte de las
     entregadas. Devuelve la fila de la nota final, para ajustarla al imprimir.
@@ -505,6 +526,8 @@ def _agregar_totales_ruta(hoja, ruta: dict) -> int:
         ("TOTAL PARADAS:", ruta["total_paradas"], False, False),
         ("PARADAS CIUDAD:", desglose["paradas_ciudad"], False, False),
         ("PARADAS MUNICIPIOS:", desglose["paradas_municipios"], False, False),
+        ("BULTOS CIUDAD:", desglose["bultos_ciudad"], False, False),
+        ("BULTOS MUNICIPIOS:", desglose["bultos_municipios"], False, False),
         ("TOTAL BULTOS:", ruta["total_bultos"], False, False),
         ("TOTAL PESO (KG):", ruta["total_peso"], False, False),
         ("DISTANCIA ESTIMADA (KM):", ruta["distancia_km"], False, False),
@@ -639,6 +662,14 @@ COLUMNAS_RUTA = [
     "Importe (USD)", "Km acumulados", "Ubicación",
 ]
 
+# La hoja del repartidor no lleva el tipo ni el importe de cada parada: las
+# tarifas no se enseñan al repartidor, solo los totales del pie.
+COLUMNAS_RUTA_REPARTIDOR = [
+    columna
+    for columna in COLUMNAS_RUTA
+    if columna not in ("Tipo de parada", "Importe (USD)")
+]
+
 ETIQUETAS_UBICACION = {
     "direccion": "Exacta",
     "municipio": "Aproximada",
@@ -647,13 +678,14 @@ ETIQUETAS_UBICACION = {
 }
 
 
-def _tabla_de_ruta(ruta: dict) -> pd.DataFrame:
+def _tabla_de_ruta(ruta: dict, con_tarifas: bool = True) -> pd.DataFrame:
     """
     Filas de la hoja de ruta, con las columnas de la pantalla.
 
     La hoja lleva todas las paradas que recibe la ruta, sea cual sea su estado:
     los HBL entregados siguen en el listado y en el pie, para que el reparto
-    quede documentado completo.
+    quede documentado completo. Con `con_tarifas=False` (el repartidor) no
+    lleva el tipo ni el importe de cada parada: solo los totales del pie.
     """
     etiquetas_precision = ETIQUETAS_UBICACION
     filas = [
@@ -677,7 +709,8 @@ def _tabla_de_ruta(ruta: dict) -> pd.DataFrame:
         for parada in ruta["paradas"]
     ]
 
-    return pd.DataFrame(filas, columns=COLUMNAS_RUTA)
+    columnas = COLUMNAS_RUTA if con_tarifas else COLUMNAS_RUTA_REPARTIDOR
+    return pd.DataFrame(filas, columns=columnas)
 
 
 def _nombre_de_hoja(texto: str) -> str:
@@ -685,16 +718,20 @@ def _nombre_de_hoja(texto: str) -> str:
     return re.sub(r"[\\/*?:\[\]]", "_", str(texto))[:31]
 
 
-def _hoja_de_ruta(writer, ruta: dict, nombre_hoja: str) -> None:
+def _hoja_de_ruta(
+    writer, ruta: dict, nombre_hoja: str, con_tarifas: bool = True
+) -> None:
     """Escribe la hoja de una ruta, lista para imprimir, con su nombre."""
-    tabla = _tabla_de_ruta(ruta)
+    tabla = _tabla_de_ruta(ruta, con_tarifas)
 
     tabla.to_excel(writer, sheet_name=nombre_hoja, index=False)
     _formatear_hoja(writer, nombre_hoja)
     hoja = writer.book[nombre_hoja]
-    _moneda_en_columna(hoja)
+    if con_tarifas:
+        _moneda_en_columna(hoja)
     nota = _agregar_totales_ruta(hoja, ruta)
-    _preparar_ruta_para_imprimir(hoja, COLUMNAS_RUTA, len(tabla), nota)
+    columnas = COLUMNAS_RUTA if con_tarifas else COLUMNAS_RUTA_REPARTIDOR
+    _preparar_ruta_para_imprimir(hoja, columnas, len(tabla), nota)
 
 
 def exportar_ruta_repartidor_excel(ruta: dict) -> bytes:
@@ -708,7 +745,12 @@ def exportar_ruta_repartidor_excel(ruta: dict) -> bytes:
     output = BytesIO()
 
     with pd.ExcelWriter(output, engine="openpyxl") as writer:
-        _hoja_de_ruta(writer, ruta, _nombre_de_hoja(f"Ruta {ruta['repartidor']}"))
+        _hoja_de_ruta(
+            writer,
+            ruta,
+            _nombre_de_hoja(f"Ruta {ruta['repartidor']}"),
+            con_tarifas=False,
+        )
 
     output.seek(0)
     return output.getvalue()
@@ -726,7 +768,12 @@ def exportar_rutas_repartidor_excel(rutas: list[dict]) -> bytes:
 
     with pd.ExcelWriter(output, engine="openpyxl") as writer:
         for ruta in rutas:
-            _hoja_de_ruta(writer, ruta, _nombre_de_hoja(f"Ruta {ruta['provincia']}"))
+            _hoja_de_ruta(
+                writer,
+                ruta,
+                _nombre_de_hoja(f"Ruta {ruta['provincia']}"),
+                con_tarifas=False,
+            )
             resumen.append(
                 {
                     "Provincia": ruta["provincia"],

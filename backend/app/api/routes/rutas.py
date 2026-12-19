@@ -355,6 +355,24 @@ def borrar_punto_partida(punto_id: int):
 # Estas rutas van antes de "/{manifiesto_id}": si no, FastAPI tomaría "mios"
 # como el id de un manifiesto. El nombre del repartidor sale siempre de la
 # sesión (verificar_repartidor), nunca de la URL ni del cuerpo.
+def _sin_tarifas(ruta: dict) -> dict:
+    """
+    Copia de la ruta sin el tipo ni el precio de cada parada.
+
+    Las tarifas son del admin: el repartidor ve lo que se paga en total, no lo
+    que cuesta cada parada. El Excel se arma con la ruta completa para que el
+    pie lleve los importes que sí ve.
+    """
+    return {
+        **ruta,
+        "paradas": [
+            {clave: valor for clave, valor in parada.items()
+             if clave not in ("tipo", "precio")}
+            for parada in ruta.get("paradas") or []
+        ],
+    }
+
+
 def _resumen_de_provincia(manifiesto_id: int, nombre: str, provincia: str) -> dict:
     """Totales de la ruta de un repartidor en una provincia."""
     ruta = _ruta_calculada(manifiesto_id, nombre, provincia, False)
@@ -456,9 +474,12 @@ def mi_ruta_de_provincia(
     """Ruta ordenada del repartidor en una provincia.
 
     Si la provincia no es suya, `_ruta_calculada` no encuentra municipios y
-    devuelve la ruta vacía: la cuenta no ve paradas de otro.
+    devuelve la ruta vacía: la cuenta no ve paradas de otro. Tampoco ve
+    tarifas: cada parada viaja sin su tipo ni su precio.
     """
-    return _ruta_calculada(manifiesto_id, user["repartidor"], provincia, False)
+    return _sin_tarifas(
+        _ruta_calculada(manifiesto_id, user["repartidor"], provincia, False)
+    )
 
 
 @router.get("/mios/{provincia}/excel")
@@ -732,9 +753,14 @@ def ruta_de_repartidor(
     solo_pendientes: bool = Query(True),
     payload: dict = Depends(verificar_lector),
 ):
-    """Ruta del repartidor con sus paradas ya ordenadas."""
+    """Ruta del repartidor con sus paradas ya ordenadas.
+
+    El admin ve el tipo y el precio de cada parada; el repartidor, solo los
+    totales.
+    """
     _exigir_ruta_propia(payload, nombre)
-    return _ruta_calculada(manifiesto_id, nombre, provincia, solo_pendientes)
+    ruta = _ruta_calculada(manifiesto_id, nombre, provincia, solo_pendientes)
+    return _sin_tarifas(ruta) if payload.get("role") == "repartidor" else ruta
 
 
 @router.get("/{manifiesto_id}/repartidor/{nombre}/excel")

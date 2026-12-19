@@ -213,12 +213,13 @@ def test_solo_se_paga_lo_entregado_no_lo_pendiente_ni_lo_devuelto():
 
 
 def test_el_pie_del_excel_desglosa_ciudad_y_municipios_en_orden():
-    # Una parada en la cabecera provincial (5) y dos en Morón (10 cada una).
+    # Una parada en la cabecera provincial (5, 3 bultos) y dos en Morón
+    # (10 cada una, 4 y 5 bultos).
     resumen = pd.DataFrame(
         [
-            {"Municipio": "Ciego de Ávila", "Estado": "Entregada"},
-            {"Municipio": "Morón", "Estado": "Pendiente"},
-            {"Municipio": "Morón", "Estado": "Entregada"},
+            {"Municipio": "Ciego de Ávila", "Estado": "Entregada", "Bultos": 3},
+            {"Municipio": "Morón", "Estado": "Pendiente", "Bultos": 4},
+            {"Municipio": "Morón", "Estado": "Entregada", "Bultos": 5},
         ]
     )
     importes = totales_de_resumen(
@@ -227,6 +228,8 @@ def test_el_pie_del_excel_desglosa_ciudad_y_municipios_en_orden():
 
     assert importes["paradas_ciudad"] == 1
     assert importes["paradas_municipios"] == 2
+    assert importes["bultos_ciudad"] == 3
+    assert importes["bultos_municipios"] == 9
     assert importes["importe_ciudad"] == 5.0
     assert importes["importe_municipios"] == 20.0
 
@@ -237,19 +240,21 @@ def test_el_pie_del_excel_desglosa_ciudad_y_municipios_en_orden():
     hoja.column_dimensions["D"].width = 6
     _agregar_totales(hoja, 13, 19, importes)
 
-    etiquetas = [hoja.cell(row=fila, column=1).value for fila in range(3, 11)]
+    etiquetas = [hoja.cell(row=fila, column=1).value for fila in range(3, 13)]
     assert etiquetas == [
         "TOTAL PARADAS PROVINCIA:",
         "TOTAL BULTOS PROVINCIA:",
         "PARADAS CIUDAD:",
+        "BULTOS CIUDAD:",
         "PARADAS MUNICIPIOS:",
+        "BULTOS MUNICIPIOS:",
         "TOTAL A PAGAR CIUDAD:",
         "TOTAL A PAGAR MUNICIPIOS:",
         "TOTAL A PAGAR (USD):",
         "A PAGAR AL REPARTIDOR (ENTREGADAS, USD):",
     ]
-    valores = [hoja.cell(row=fila, column=4).value for fila in range(3, 11)]
-    assert valores == [13, 19, 1, 2, 5.0, 20.0, 25.0, 15.0]
+    valores = [hoja.cell(row=fila, column=4).value for fila in range(3, 13)]
+    assert valores == [13, 19, 1, 3, 2, 9, 5.0, 20.0, 25.0, 15.0]
 
     # La etiqueta ocupa A:C y el valor va en D, para que el texto no se corte
     # contra el número en hojas cuya primera columna es estrecha.
@@ -258,16 +263,19 @@ def test_el_pie_del_excel_desglosa_ciudad_y_municipios_en_orden():
     # Sin bloques de color: banda gris en todas las filas y el verde suave solo
     # en la que cierra lo que se cobra.
     assert hoja["A3"].fill.fgColor.rgb == f"00{GRIS_PIE}"
-    assert hoja["D9"].fill.fgColor.rgb == f"00{GRIS_PIE}"
-    assert hoja["A10"].fill.fgColor.rgb == f"00{VERDE_TOTAL}"
-    assert hoja["D10"].fill.fgColor.rgb == f"00{VERDE_TOTAL}"
+    assert hoja["D11"].fill.fgColor.rgb == f"00{GRIS_PIE}"
+    assert hoja["A12"].fill.fgColor.rgb == f"00{VERDE_TOTAL}"
+    assert hoja["D12"].fill.fgColor.rgb == f"00{VERDE_TOTAL}"
 
     # Los importes se leen como moneda, no como un número suelto.
-    assert hoja["D7"].number_format == '"$"#,##0.00'
-    assert hoja["D8"].number_format == '"$"#,##0.00'
     assert hoja["D9"].number_format == '"$"#,##0.00'
     assert hoja["D10"].number_format == '"$"#,##0.00'
+    assert hoja["D11"].number_format == '"$"#,##0.00'
+    assert hoja["D12"].number_format == '"$"#,##0.00'
     assert hoja["D3"].number_format != '"$"#,##0.00'
+    # Los conteos de bultos no llevan formato de moneda.
+    assert hoja["D6"].number_format != '"$"#,##0.00'
+    assert hoja["D8"].number_format != '"$"#,##0.00'
 
     # El pie ensancha la columna del valor para que el importe se lea entero.
     ancho = hoja.column_dimensions["D"].width

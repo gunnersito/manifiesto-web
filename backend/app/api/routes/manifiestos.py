@@ -277,7 +277,9 @@ async def exportar_provincia_por_id(
     if len(df_prov) == 0: raise HTTPException(status_code=404, detail="Provincia no encontrada")
 
     excel_bytes = exportar_provincia_excel(
-        df_prov, obtener_tarifas(), con_importes=payload.get("role") == "admin"
+        df_prov,
+        obtener_tarifas(),
+        con_tarifas=payload.get("role") == "admin",
     )
     meta = obtener_manifiesto(manifiesto_id)
     nombre_base = meta["nombre_archivo"].replace(".xlsx", "").replace(".xls", "") if meta else str(manifiesto_id)
@@ -325,7 +327,7 @@ async def exportar_todas_por_id(
         df,
         provincias,
         obtener_tarifas(),
-        con_importes=payload.get("role") == "admin",
+        con_tarifas=payload.get("role") == "admin",
     )
     meta = obtener_manifiesto(manifiesto_id)
     nombre_base = meta["nombre_archivo"].replace(".xlsx", "").replace(".xls", "") if meta else str(manifiesto_id)
@@ -353,7 +355,9 @@ def exportar_manifiesto_de_mis_municipios(
         )
 
     provincias = ordenar_provincias(df[COL_PROVINCIA].dropna().unique().tolist())
-    excel_bytes = exportar_todas_provincias_excel(df, provincias, obtener_tarifas())
+    excel_bytes = exportar_todas_provincias_excel(
+        df, provincias, obtener_tarifas(), con_tarifas=False
+    )
     meta = obtener_manifiesto(manifiesto_id)
     nombre_base = meta["nombre_archivo"].replace(".xlsx", "").replace(".xls", "") if meta else str(manifiesto_id)
     repartidor_archivo = nombre.replace(" ", "_")

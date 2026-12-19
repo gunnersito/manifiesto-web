@@ -158,11 +158,14 @@ def test_el_excel_de_la_ruta_respeta_el_orden_de_la_pantalla():
     excel = exportar_ruta_repartidor_excel(ruta)
     tabla = pd.read_excel(io.BytesIO(excel))
 
+    # El repartidor no ve tarifas: ni el tipo ni el importe de cada parada.
+    # Los importes solo van en el pie.
     assert list(tabla.columns) == [
         "Parada", "HBLs", "Destinatario", "Dirección", "Municipio", "Teléfono",
-        "Bultos", "Peso (Kg)", "Estado", "Tipo de parada", "Importe (USD)",
-        "Km acumulados", "Ubicación",
+        "Bultos", "Peso (Kg)", "Estado", "Km acumulados", "Ubicación",
     ]
+    assert "Tipo de parada" not in tabla.columns
+    assert "Importe (USD)" not in tabla.columns
     assert list(tabla["Parada"].head(2)) == [1, 2]
     assert list(tabla["Dirección"].head(2)) == ["Calle 30 #1503", "Calle Martí 120"]
     kms = list(tabla["Km acumulados"].head(2))
@@ -170,11 +173,6 @@ def test_el_excel_de_la_ruta_respeta_el_orden_de_la_pantalla():
     # Una parada sin ubicar no lleva kilómetros: la celda queda vacía.
     assert pd.isna(kms[1])
     assert list(tabla["Ubicación"].head(2)) == ["Exacta", "Sin ubicar"]
-    # Cada parada lleva su tipo y lo que se paga por ella.
-    assert list(tabla["Tipo de parada"].head(2)) == [
-        "Municipio", "Cabecera provincial",
-    ]
-    assert list(tabla["Importe (USD)"].head(2)) == [10.0, 5.0]
 
 
 def test_el_excel_de_todas_las_provincias_lleva_una_hoja_por_provincia():
@@ -243,7 +241,7 @@ def test_el_excel_de_todas_las_provincias_lleva_una_hoja_por_provincia():
 def test_el_pie_de_la_ruta_desglosa_ciudad_y_municipios_en_orden():
     # El pie del repartidor cierra con el mismo desglose que los demás Excel:
     # paradas e importe de la ciudad y de los municipios, y el dinero en USD.
-    def parada(orden, municipio, tipo, precio, estado, precision="direccion"):
+    def parada(orden, municipio, tipo, precio, estado, bultos=1, precision="direccion"):
         return {
             "orden": orden,
             "municipio": municipio,
@@ -251,7 +249,7 @@ def test_el_pie_de_la_ruta_desglosa_ciudad_y_municipios_en_orden():
             "destinatario": "Cliente",
             "telefono": "5555",
             "hbls": [f"HBL-{orden}"],
-            "bultos": 1,
+            "bultos": bultos,
             "peso": 3.0,
             "estado": estado,
             "tipo": tipo,
@@ -264,13 +262,13 @@ def test_el_pie_de_la_ruta_desglosa_ciudad_y_municipios_en_orden():
         "repartidor": "Luis",
         "provincia": "PINAR DEL RIO",
         "paradas": [
-            parada(1, "Pinar del Río", "cabecera", 5.0, "Entregada"),
+            parada(1, "Pinar del Río", "cabecera", 5.0, "Entregada", bultos=2),
             parada(2, "Consolación del Sur", "municipio", 10.0, "Pendiente"),
             parada(3, "Consolación del Sur", "municipio", 10.0, "Pendiente"),
         ],
         "distancia_km": 30.0,
         "total_paradas": 3,
-        "total_bultos": 3,
+        "total_bultos": 4,
         "total_peso": 9.0,
         "total_importe": 25.0,
         "paradas_entregadas": 1,
@@ -295,6 +293,8 @@ def test_el_pie_de_la_ruta_desglosa_ciudad_y_municipios_en_orden():
         "TOTAL PARADAS:",
         "PARADAS CIUDAD:",
         "PARADAS MUNICIPIOS:",
+        "BULTOS CIUDAD:",
+        "BULTOS MUNICIPIOS:",
         "TOTAL BULTOS:",
         "TOTAL A PAGAR CIUDAD:",
         "TOTAL A PAGAR MUNICIPIOS:",
@@ -307,15 +307,19 @@ def test_el_pie_de_la_ruta_desglosa_ciudad_y_municipios_en_orden():
     assert pie["TOTAL PARADAS:"][1].value == 3
     assert pie["PARADAS CIUDAD:"][1].value == 1
     assert pie["PARADAS MUNICIPIOS:"][1].value == 2
+    assert pie["BULTOS CIUDAD:"][1].value == 2
+    assert pie["BULTOS MUNICIPIOS:"][1].value == 2
+    assert pie["TOTAL BULTOS:"][1].value == 4
     assert pie["TOTAL A PAGAR CIUDAD:"][1].value == 5.0
     assert pie["TOTAL A PAGAR MUNICIPIOS:"][1].value == 20.0
     assert pie["TOTAL DE LAS PARADAS (USD):"][1].value == 25.0
     assert pie["A PAGAR AL REPARTIDOR (ENTREGADAS, USD):"][1].value == 5.0
 
     # El dinero lleva formato de moneda; los conteos, no.
-    for etiqueta in orden[4:]:
+    for etiqueta in orden[6:]:
         assert pie[etiqueta][1].number_format == '"$"#,##0.00'
-    assert pie["PARADAS CIUDAD:"][1].number_format == "General"
+    for etiqueta in ("PARADAS CIUDAD:", "BULTOS CIUDAD:", "BULTOS MUNICIPIOS:"):
+        assert pie[etiqueta][1].number_format == "General"
 
     # Sin bloques de color: banda gris en todas las filas y el verde suave solo
     # en la que cierra lo que se cobra.

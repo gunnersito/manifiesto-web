@@ -110,13 +110,18 @@ def resumen_con_tarifas(
     return resumen
 
 
+def _conteo(valor: float):
+    """Bultos como entero si no hay fracción; si la hay, con dos decimales."""
+    return int(valor) if float(valor).is_integer() else round(float(valor), 2)
+
+
 def totales_de_resumen(resumen: pd.DataFrame) -> dict:
     """
     Totales de importe de una hoja que ya pasó por `resumen_con_tarifas`.
 
-    Además del total y de lo pagadero, separa las paradas de la cabecera
-    provincial (la ciudad) del resto de municipios, que es lo que llevan los
-    pies del Excel.
+    Además del total y de lo pagadero, separa las paradas y los bultos de la
+    cabecera provincial (la ciudad) del resto de municipios, y el importe de
+    cada parte, que es lo que llevan los pies del Excel.
     """
     importes = resumen["Importe (USD)"].tolist() if len(resumen) else []
     estados = resumen["Estado"].tolist() if "Estado" in resumen.columns else [""] * len(importes)
@@ -124,6 +129,11 @@ def totales_de_resumen(resumen: pd.DataFrame) -> dict:
         resumen["Tipo de parada"].tolist()
         if "Tipo de parada" in resumen.columns
         else [""] * len(importes)
+    )
+    bultos = (
+        pd.to_numeric(resumen["Bultos"], errors="coerce").fillna(0).tolist()
+        if "Bultos" in resumen.columns
+        else [0] * len(importes)
     )
 
     totales = importe_de_paradas(
@@ -143,8 +153,20 @@ def totales_de_resumen(resumen: pd.DataFrame) -> dict:
         for precio, tipo in zip(importes, tipos)
         if tipo == ETIQUETAS_TIPO["municipio"]
     ]
+    bultos_ciudad = [
+        float(bulto)
+        for bulto, tipo in zip(bultos, tipos)
+        if tipo == ETIQUETAS_TIPO["cabecera"]
+    ]
+    bultos_municipios = [
+        float(bulto)
+        for bulto, tipo in zip(bultos, tipos)
+        if tipo == ETIQUETAS_TIPO["municipio"]
+    ]
     totales["paradas_ciudad"] = len(ciudad)
     totales["paradas_municipios"] = len(municipios)
+    totales["bultos_ciudad"] = _conteo(sum(bultos_ciudad))
+    totales["bultos_municipios"] = _conteo(sum(bultos_municipios))
     totales["importe_ciudad"] = round(sum(ciudad), 2)
     totales["importe_municipios"] = round(sum(municipios), 2)
     return totales

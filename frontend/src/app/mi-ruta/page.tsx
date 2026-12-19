@@ -703,7 +703,6 @@ function ListaParadas({ paradas }: { paradas: ParadaRuta[] }) {
               <div className="text-sm font-semibold text-slate-900">
                 {parada.bultos} bulto{parada.bultos === 1 ? "" : "s"}
               </div>
-              <div className="text-xs text-slate-500">{usd(parada.precio)}</div>
             </div>
           </div>
         </li>

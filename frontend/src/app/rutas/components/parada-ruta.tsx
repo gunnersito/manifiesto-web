@@ -69,10 +69,12 @@ export function ParadaRutaItem({
               Sin coordenadas
             </span>
           )}
-          <span className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-100 px-2 py-1 text-xs font-medium text-emerald-800">
-            {parada.tipo === "cabecera" ? "Cabecera" : "Municipio"} ·{" "}
-            {usd(parada.precio)} USD
-          </span>
+          {parada.precio != null && (
+            <span className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-100 px-2 py-1 text-xs font-medium text-emerald-800">
+              {parada.tipo === "cabecera" ? "Cabecera" : "Municipio"} ·{" "}
+              {usd(parada.precio)} USD
+            </span>
+          )}
         </div>
       </div>
       {isAdmin && (

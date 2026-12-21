@@ -786,6 +786,22 @@ def obtener_hbls_de_provincia(manifiesto_id: int, provincia: str) -> list[dict]:
     return _filas_de_hbls(manifiesto_id, provincia)
 
 
+def municipio_de_hbl(manifiesto_id: int, hbl: str) -> tuple[str, str] | None:
+    """(provincia, municipio) de un HBL dentro de un manifiesto, o None."""
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                "SELECT provincia, municipio FROM hbls "
+                "WHERE manifiesto_id = %s AND hbl = %s LIMIT 1",
+                (manifiesto_id, str(hbl)),
+            )
+            fila = cursor.fetchone()
+            return (fila[0], fila[1]) if fila else None
+    finally:
+        conn.close()
+
+
 def obtener_hbls_para_exportar(manifiesto_id: int) -> list[dict]:
     """Manifiesto entero con las columnas extra que necesita la exportación."""
     return _filas_de_hbls(manifiesto_id, con_datos_extra=True)

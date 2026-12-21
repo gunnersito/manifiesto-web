@@ -44,6 +44,8 @@ from app.core.database import (
     guardar_salida,
     listar_puntos_partida,
     listar_repartidores,
+    municipio_de_hbl,
+    municipios_de_repartidor,
     obtener_asignaciones,
     obtener_correcciones,
     obtener_geocodificaciones,
@@ -53,7 +55,7 @@ from app.core.database import (
     provincias_de_repartidor,
     repartidor_de_usuario,
 )
-from app.services.estados_service import enriquecer_df_con_estados
+from app.services.estados_service import enriquecer_df_con_estados, guardar_estado
 from app.services.paradas_service import ordenar_provincias
 from app.services.excel_exporter import (
     exportar_ruta_repartidor_excel,
@@ -83,6 +85,10 @@ router = APIRouter(
 
 # Una parada en estos estados ya no hay que visitarla.
 ESTADOS_CERRADOS = {"Entregada", "Devuelto Almacén"}
+
+# Estados que puede poner el repartidor desde su ruta: solo cerrar la parada.
+# El resto (Pendiente, Despachada) es cosa del admin.
+ESTADOS_REPARTIDOR = ("Entregada", "Devuelto Almacén")
 
 # Nombre de cada columna de la tabla `hbls` en el DataFrame que esperan los
 # servicios de paradas (mismo mapeo que usa la carga del manifiesto).
@@ -146,10 +152,21 @@ class AsignacionSalida(BaseModel):
     punto_id: Optional[int] = None
 
 
+class CabeceraProvincial(BaseModel):
+    lat: float
+    lon: float
+
+
 class BusquedaSalida(BaseModel):
     direccion: str
     municipio: str = ""
     provincia: str = ""
+
+
+class EstadoRepartidor(BaseModel):
+    manifiesto_id: int
+    hbl: str
+    estado: str
 
 
 # ============================================================
@@ -189,6 +206,14 @@ def _paradas_de_provincia(manifiesto_id: int, provincia: str) -> list[dict]:
         municipio = str(primera[COL_MUNICIPIO])
         direccion = str(primera[COL_DIRECCION])
         estados = {str(e).strip() for e in grupo["Estado"].tolist() if str(e).strip()}
+        hbls = [str(h) for h in grupo[COL_HBL].tolist()]
+        # Estado de cada HBL por separado: una parada puede llevar varios y no
+        # tienen por qué estar todos igual. Así el repartidor ve y cambia cada
+        # uno desde «Mi ruta».
+        estados_hbl = {
+            hbl: (str(estado).strip() or "Pendiente")
+            for hbl, estado in zip(hbls, grupo["Estado"].tolist())
+        }
 
         paradas.append(
             {
@@ -204,7 +229,8 @@ def _paradas_de_provincia(manifiesto_id: int, provincia: str) -> list[dict]:
                     grupo["Nombre y Apellidos del DESTINATARIO:"]
                 ),
                 "telefono": _primer_texto(grupo["Teléfono del DESTINATARIO"]),
-                "hbls": [str(h) for h in grupo[COL_HBL].tolist()],
+                "hbls": hbls,
+                "estados_hbl": estados_hbl,
                 "bultos": int(pd.to_numeric(grupo[COL_BULTOS], errors="coerce").fillna(0).sum()),
                 "peso": float(
                     pd.to_numeric(grupo["Peso (Kg)"], errors="coerce").fillna(0).sum()
@@ -378,6 +404,27 @@ def borrar_punto_partida(punto_id: int):
 
 
 # ============================================================
+# CABECERA PROVINCIAL (PUNTO DE SALIDA POR DEFECTO)
+# ============================================================
+@router.put("/cabeceras/{provincia}", dependencies=[Depends(verificar_admin)])
+def editar_cabecera_provincial(provincia: str, datos: CabeceraProvincial):
+    """
+    Fija las coordenadas de la cabecera provincial de una provincia.
+
+    Es el punto de salida de los repartidores que no tienen una base asignada.
+    Se guarda con la clave de origen, que es la que lee el cálculo de la ruta.
+    """
+    if not -90 <= datos.lat <= 90:
+        raise HTTPException(status_code=400, detail="La latitud debe estar entre -90 y 90")
+    if not -180 <= datos.lon <= 180:
+        raise HTTPException(status_code=400, detail="La longitud debe estar entre -180 y 180")
+    guardar_geocodificaciones(
+        [(clave_origen(provincia), datos.lat, datos.lon, "manual")]
+    )
+    return {"provincia": provincia, "lat": datos.lat, "lon": datos.lon}
+
+
+# ============================================================
 # MI RUTA (PERFIL DEL REPARTIDOR)
 # ============================================================
 # Estas rutas van antes de "/{manifiesto_id}": si no, FastAPI tomaría "mios"
@@ -420,6 +467,47 @@ def _resumen_de_provincia(manifiesto_id: int, nombre: str, provincia: str) -> di
         ),
         "distancia_km": ruta["distancia_km"],
     }
+
+
+@router.post("/mios/estado")
+def cambiar_estado_repartidor(
+    datos: EstadoRepartidor,
+    user: dict = Depends(verificar_repartidor),
+):
+    """
+    El repartidor marca un HBL de su ruta como Entregada o Devuelto Almacén.
+
+    Solo puede tocar HBLs de los municipios que tiene asignados en ese
+    manifiesto. El usuario del cambio sale del token, así que el historial
+    guarda quién lo hizo.
+    """
+    if datos.estado not in ESTADOS_REPARTIDOR:
+        raise HTTPException(
+            status_code=400,
+            detail="Estado inválido. Solo puede ser: "
+            + ", ".join(ESTADOS_REPARTIDOR),
+        )
+    hbl = datos.hbl.strip()
+    if not hbl:
+        raise HTTPException(status_code=400, detail="Falta el HBL")
+
+    ubicacion = municipio_de_hbl(datos.manifiesto_id, hbl)
+    if ubicacion is None:
+        raise HTTPException(
+            status_code=404, detail="Ese HBL no está en este manifiesto"
+        )
+
+    asignados = set(
+        municipios_de_repartidor(datos.manifiesto_id, user["repartidor"])
+    )
+    if ubicacion not in asignados:
+        raise HTTPException(
+            status_code=403,
+            detail="Ese HBL no es de tus municipios asignados",
+        )
+
+    cambio = guardar_estado(hbl, datos.estado, usuario=user.get("sub"))
+    return {"hbl": hbl, "estado": datos.estado, "cambiado": cambio}
 
 
 @router.get("/mios")

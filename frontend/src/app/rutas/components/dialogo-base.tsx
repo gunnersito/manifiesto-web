@@ -8,6 +8,9 @@ import { CajaErrorMapa } from "./caja-error-mapa";
 export type NuevaBase = {
   // Presente solo cuando se edita una base que ya existe.
   id?: number;
+  // Cuando es true se editan las coordenadas de la cabecera provincial, no
+  // una base del catálogo: no tiene nombre ni se guarda como base.
+  cabecera?: boolean;
   nombre: string;
   direccion: string;
   lat: string;
@@ -59,26 +62,39 @@ export function DialogoBase({
       isOpen={nuevaBase !== null}
       onClose={onCerrar}
       title={
-        nuevaBase?.id != null ? "Editar base de salida" : "Nueva base de salida"
+        nuevaBase?.cabecera
+          ? `Cabecera provincial de ${provincia}`
+          : nuevaBase?.id != null
+          ? "Editar base de salida"
+          : "Nueva base de salida"
       }
     >
       {nuevaBase && (
         <div className="space-y-4">
-          <div>
-            <label
-              htmlFor="base-nombre"
-              className="mb-1 block text-sm font-medium text-slate-700"
-            >
-              Nombre
-            </label>
-            <input
-              id="base-nombre"
-              value={nuevaBase.nombre}
-              onChange={(evento) => onNombre(evento.target.value)}
-              placeholder="Almacén Pinar del Río"
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-primary focus:outline-none"
-            />
-          </div>
+          {nuevaBase.cabecera && (
+            <p className="text-xs text-slate-500">
+              Es el punto desde el que sale la ruta cuando el repartidor no
+              tiene una base asignada. Busca la cabecera en el mapa o escribe
+              sus coordenadas a mano.
+            </p>
+          )}
+          {!nuevaBase.cabecera && (
+            <div>
+              <label
+                htmlFor="base-nombre"
+                className="mb-1 block text-sm font-medium text-slate-700"
+              >
+                Nombre
+              </label>
+              <input
+                id="base-nombre"
+                value={nuevaBase.nombre}
+                onChange={(evento) => onNombre(evento.target.value)}
+                placeholder="Almacén Pinar del Río"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-primary focus:outline-none"
+              />
+            </div>
+          )}
 
           <div>
             <label
@@ -92,7 +108,11 @@ export function DialogoBase({
                 id="base-direccion"
                 value={nuevaBase.direccion}
                 onChange={(evento) => onDireccion(evento.target.value)}
-                placeholder="Calle Martí 120, Pinar del Río"
+                placeholder={
+                  nuevaBase.cabecera
+                    ? `Centro de ${provincia}`
+                    : "Calle Martí 120, Pinar del Río"
+                }
                 className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-primary focus:outline-none"
               />
               <button
@@ -258,7 +278,11 @@ export function DialogoBase({
               className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-primary/90 disabled:opacity-60"
             >
               {guardando && <Loader2 className="h-4 w-4 animate-spin" />}
-              {nuevaBase.id != null ? "Guardar cambios" : "Guardar"}
+              {nuevaBase.cabecera
+                ? "Guardar cabecera"
+                : nuevaBase.id != null
+                ? "Guardar cambios"
+                : "Guardar"}
             </button>
           </div>
         </div>

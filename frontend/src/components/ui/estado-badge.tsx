@@ -13,6 +13,9 @@ export const ESTADOS = [
   "Entregada",
 ] as const;
 
+/** Estados que puede poner el repartidor desde «Mi ruta». */
+export const ESTADOS_REPARTIDOR = ["Entregada", "Devuelto Almacén"] as const;
+
 /** Colores de cada estado: los mismos en toda la web. */
 export const COLORES_ESTADO: Record<string, string> = {
   Pendiente: "bg-slate-100 text-slate-700 border-slate-200",
@@ -25,24 +28,34 @@ export const COLORES_ESTADO: Record<string, string> = {
  * Etiqueta del estado de un HBL.
  *
  * Con `editable` se pinta un selector que guarda el cambio en el servidor.
- * El cambio de estado es solo del admin, así que las pantallas lo activan
- * únicamente para ese rol; el resto ve la etiqueta.
+ * Por defecto usa el endpoint del admin; con `guardar` se puede llamar a otro
+ * (el del repartidor) y con `opciones` se limitan los estados que se ofrecen.
  */
 export function EstadoBadge({
   hbl,
   estado,
   editable = false,
   tamano = "md",
+  opciones,
+  guardar,
   onCambio,
 }: {
   hbl: string;
   estado?: string | null;
   editable?: boolean;
   tamano?: "xs" | "md";
+  // Estados que se pueden elegir; si no se pasa, se ofrecen todos.
+  opciones?: readonly string[];
+  // Guarda el cambio. Si no se pasa, se usa el endpoint del admin.
+  guardar?: (nuevo: string) => Promise<void>;
   onCambio?: (nuevo: string) => void;
 }) {
   const [valor, setValor] = useState(estado || "Pendiente");
   const [guardando, setGuardando] = useState(false);
+  const permitidos = opciones ?? ESTADOS;
+  // Si el estado actual no está entre los permitidos (por ejemplo, Pendiente
+  // para el repartidor), se muestra igual para que el selector no salga vacío.
+  const lista = permitidos.includes(valor) ? permitidos : [valor, ...permitidos];
 
   useEffect(() => {
     if (estado) setValor(estado);
@@ -67,7 +80,11 @@ export function EstadoBadge({
     setValor(nuevo);
     setGuardando(true);
     try {
-      await actualizarEstado(hbl, nuevo);
+      if (guardar) {
+        await guardar(nuevo);
+      } else {
+        await actualizarEstado(hbl, nuevo);
+      }
       onCambio?.(nuevo);
     } catch (err: any) {
       setValor(anterior);
@@ -96,7 +113,7 @@ export function EstadoBadge({
           backgroundPosition: "right 6px center",
         }}
       >
-        {ESTADOS.map((e) => (
+        {lista.map((e) => (
           <option key={e} value={e}>
             {e}
           </option>

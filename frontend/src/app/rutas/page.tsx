@@ -8,6 +8,7 @@ import { AlertTriangle, Loader2, Route, Truck, Upload } from "lucide-react";
 import { useManifiesto } from "@/contexts/ManifiestoContext";
 import {
   asignarRepartidor,
+  actualizarCabeceraProvincial,
   actualizarPuntoPartida,
   asignarRepartidorATodos,
   asignarSalidaRuta,
@@ -513,6 +514,18 @@ export default function RutasPage() {
     if (!nuevaBase || !manifiestoId || !repartidorSel) return;
     setGuardandoBase(true);
     try {
+      if (nuevaBase.cabecera) {
+        await actualizarCabeceraProvincial(provincia, lat, lon);
+        setNuevaBase(null);
+        setResultadosBase([]);
+        setRespaldoBase(false);
+        setResultadoSel(null);
+        setErrorBase(null);
+        setConfirmacion(null);
+        setVersionRuta((v) => v + 1);
+        toast.success(`Cabecera provincial de ${provincia} actualizada`);
+        return;
+      }
       if (nuevaBase.id != null) {
         const { puntos: actualizados } = await actualizarPuntoPartida(
           nuevaBase.id,
@@ -557,7 +570,7 @@ export default function RutasPage() {
     const nombre = nuevaBase.nombre.trim();
     const lat = Number(nuevaBase.lat.replace(",", "."));
     const lon = Number(nuevaBase.lon.replace(",", "."));
-    if (!nombre) {
+    if (!nuevaBase.cabecera && !nombre) {
       setErrorBase("Ponle un nombre a la base");
       return;
     }
@@ -571,20 +584,23 @@ export default function RutasPage() {
       resultadoSel !== null ? resultadosBase[resultadoSel] : null;
     if (fueraDeProvincia?.misma_provincia === false) {
       const provinciaLugar = fueraDeProvincia.provincia || "otra provincia";
+      const loQueSeGuarda = nuevaBase.cabecera ? "la cabecera" : "la base";
       setConfirmacion({
-        titulo: "Confirmar base en otra provincia",
+        titulo: nuevaBase.cabecera
+          ? "Confirmar cabecera en otra provincia"
+          : "Confirmar base en otra provincia",
         mensaje: (
           <>
             El lugar elegido está en <b>{provinciaLugar}</b>, no en{" "}
-            <b>{provincia}</b>. Si guardas la base ahí, la ruta saldrá de otra
-            provincia. ¿Guardar de todas formas?
+            <b>{provincia}</b>. Si guardas {loQueSeGuarda} ahí, la ruta saldrá
+            de otra provincia. ¿Guardar de todas formas?
           </>
         ),
         accion: "Guardar de todas formas",
         alConfirmar: () => void crearBase(nombre, lat, lon),
         alCancelar: () =>
           setErrorBase(
-            `No se guardó la base: el lugar está en ${provinciaLugar}, no en ${provincia}. Elige otro resultado.`
+            `No se guardó ${loQueSeGuarda}: el lugar está en ${provinciaLugar}, no en ${provincia}. Elige otro resultado.`
           ),
       });
       return;
@@ -602,6 +618,24 @@ export default function RutasPage() {
       direccion: base.direccion,
       lat: String(base.lat),
       lon: String(base.lon),
+    });
+    setResultadosBase([]);
+    setRespaldoBase(false);
+    setResultadoSel(null);
+    setErrorBase(null);
+    setErrorConReintento(false);
+    setConfirmacion(null);
+  };
+
+  // Edita las coordenadas de la cabecera provincial, que es la salida por
+  // defecto cuando el repartidor no tiene una base asignada.
+  const editarCabecera = () => {
+    setNuevaBase({
+      cabecera: true,
+      nombre: "",
+      direccion: "",
+      lat: ruta?.origen?.lat != null ? String(ruta.origen.lat) : "",
+      lon: ruta?.origen?.lon != null ? String(ruta.origen.lon) : "",
     });
     setResultadosBase([]);
     setRespaldoBase(false);
@@ -866,6 +900,7 @@ export default function RutasPage() {
                 setConfirmacion(null);
               }}
               onEditarBase={editarBase}
+              onEditarCabecera={editarCabecera}
               onBorrarBase={borrarBase}
               onCorregir={abrirCorreccion}
             />

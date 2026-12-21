@@ -52,6 +52,8 @@ export interface ParadaRuta {
   destinatario: string;
   telefono: string;
   hbls: string[];
+  // Estado de cada HBL por separado. Puede faltar en respuestas antiguas.
+  estados_hbl?: Record<string, string>;
   bultos: number;
   peso: number;
   estado: string;
@@ -303,6 +305,23 @@ export async function obtenerMiRutaProvincia(
   return response.data;
 }
 
+export type EstadoRepartidor = "Entregada" | "Devuelto Almacén";
+
+// El repartidor marca un HBL de su ruta como Entregada o Devuelto Almacén.
+// La API comprueba que el HBL es de uno de sus municipios asignados.
+export async function actualizarEstadoRepartidor(
+  manifiestoId: number,
+  hbl: string,
+  estado: EstadoRepartidor
+): Promise<{ hbl: string; estado: string; cambiado: boolean }> {
+  const response = await api.post("/rutas/mios/estado", {
+    manifiesto_id: manifiestoId,
+    hbl,
+    estado,
+  });
+  return response.data;
+}
+
 // Descarga de una vez todas las provincias asignadas: una hoja por provincia
 // con todos sus HBL y un resumen delante con lo que se paga por cada una.
 export async function descargarMiRutaCompletaExcel(
@@ -421,6 +440,20 @@ export async function actualizarPuntoPartida(
 export async function eliminarPuntoPartida(id: number): Promise<PuntoPartida[]> {
   const response = await api.delete(`/rutas/puntos-partida/${id}`);
   return response.data.puntos;
+}
+
+// Fija las coordenadas de la cabecera provincial, que es el punto de salida
+// de los repartidores que no tienen una base asignada.
+export async function actualizarCabeceraProvincial(
+  provincia: string,
+  lat: number,
+  lon: number
+): Promise<{ provincia: string; lat: number; lon: number }> {
+  const response = await api.put(
+    `/rutas/cabeceras/${encodeURIComponent(provincia)}`,
+    { lat, lon }
+  );
+  return response.data;
 }
 
 export async function buscarPuntoPartida(

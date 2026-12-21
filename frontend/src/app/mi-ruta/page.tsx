@@ -18,11 +18,13 @@ import {
   X,
 } from "lucide-react";
 import {
+  actualizarEstadoRepartidor,
   descargarMiRutaCompletaExcel,
   descargarMiRutaExcel,
   obtenerMiPerfilRepartidor,
   obtenerMiRuta,
   obtenerMiRutaProvincia,
+  type EstadoRepartidor,
   type MiRuta,
   type ParadaRuta,
   type ProvinciaMiRuta,
@@ -42,7 +44,10 @@ import {
   FilaMetricas,
   TarjetaMetrica,
 } from "@/components/ui/tarjeta-metrica";
-import { EstadoBadge } from "@/components/ui/estado-badge";
+import {
+  ESTADOS_REPARTIDOR,
+  EstadoBadge,
+} from "@/components/ui/estado-badge";
 
 export default function MiRutaPage() {
   const { manifiestoId, metadata } = useManifiesto();
@@ -178,6 +183,36 @@ export default function MiRutaPage() {
       }
     },
     [manifiestoId]
+  );
+
+  // El repartidor marca un HBL desde su ruta. Primero se guarda y después se
+  // refrescan los totales de la ruta y la provincia, para que lo que se ve
+  // cuadre con lo guardado.
+  const cambiarEstadoHbl = useCallback(
+    async (provincia: string, hbl: string, estado: string) => {
+      if (!manifiestoId) return;
+      await actualizarEstadoRepartidor(
+        manifiestoId,
+        hbl,
+        estado as EstadoRepartidor
+      );
+      toast.success(`${hbl}: ${estado}.`);
+      try {
+        const [bien, detalle] = await Promise.all([
+          cargar(false),
+          obtenerMiRutaProvincia(manifiestoId, provincia),
+        ]);
+        setDetalles((previos) => ({ ...previos, [provincia]: detalle }));
+        if (!bien) {
+          toast.error(
+            "El estado se guardó, pero no se pudo refrescar la ruta."
+          );
+        }
+      } catch {
+        toast.error("El estado se guardó, pero no se pudo refrescar la ruta.");
+      }
+    },
+    [manifiestoId, cargar]
   );
 
   const verParadas = async (provincia: string) => {
@@ -533,6 +568,7 @@ export default function MiRutaPage() {
               coincidencias={coincidencias}
               total={totalCoincidencias}
               onLimpiar={() => setBusqueda("")}
+              onCambiarEstado={cambiarEstadoHbl}
             />
           ) : (
             <div className="space-y-4">
@@ -552,6 +588,7 @@ export default function MiRutaPage() {
                   onVerParadas={() => verParadas(provincia.provincia)}
                   onDescargar={() => descargar(provincia.provincia)}
                   onCopiar={() => copiar(provincia.provincia)}
+                  onCambiarEstado={cambiarEstadoHbl}
                 />
               ))}
             </div>
@@ -593,12 +630,18 @@ function ResultadosBusqueda({
   coincidencias,
   total,
   onLimpiar,
+  onCambiarEstado,
 }: {
   termino: string;
   cargando: boolean;
   coincidencias: { provincia: string; total: number; paradas: ParadaRuta[] }[];
   total: number;
   onLimpiar: () => void;
+  onCambiarEstado: (
+    provincia: string,
+    hbl: string,
+    estado: string
+  ) => Promise<void>;
 }) {
   if (cargando && total === 0) {
     return (
@@ -646,7 +689,12 @@ function ResultadosBusqueda({
             </span>
           </div>
           <div className="p-4">
-            <ListaParadas paradas={grupo.paradas} />
+            <ListaParadas
+              paradas={grupo.paradas}
+              onCambiarEstado={(hbl, estado) =>
+                onCambiarEstado(grupo.provincia, hbl, estado)
+              }
+            />
           </div>
         </section>
       ))}
@@ -655,7 +703,13 @@ function ResultadosBusqueda({
 }
 
 /** Lista de paradas en el orden de la ruta. */
-function ListaParadas({ paradas }: { paradas: ParadaRuta[] }) {
+function ListaParadas({
+  paradas,
+  onCambiarEstado,
+}: {
+  paradas: ParadaRuta[];
+  onCambiarEstado: (hbl: string, estado: string) => Promise<void>;
+}) {
   return (
     <ol className="space-y-2">
       {paradas.map((parada) => (
@@ -674,12 +728,6 @@ function ListaParadas({ paradas }: { paradas: ParadaRuta[] }) {
                 <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-primary">
                   {parada.municipio}
                 </span>
-                {/* Solo se consulta: el reparto no cambia estados. */}
-                <EstadoBadge
-                  hbl={parada.hbls[0] ?? parada.clave}
-                  estado={parada.estado}
-                  tamano="xs"
-                />
               </div>
               <div className="truncate text-xs text-slate-600">
                 Remitente: {parada.remitente || "—"}
@@ -688,14 +736,22 @@ function ListaParadas({ paradas }: { paradas: ParadaRuta[] }) {
                 Destinatario: {parada.destinatario || "—"}
                 {parada.telefono ? ` · ${parada.telefono}` : ""}
               </div>
-              <div className="mt-1 flex flex-wrap items-center gap-1.5">
+              {/* Un estado por HBL: el repartidor puede cerrar cada uno. */}
+              <div className="mt-1.5 flex flex-col gap-1.5">
                 {parada.hbls.map((hbl) => (
-                  <span
-                    key={hbl}
-                    className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-700"
-                  >
-                    {hbl}
-                  </span>
+                  <div key={hbl} className="flex flex-wrap items-center gap-2">
+                    <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-700">
+                      {hbl}
+                    </span>
+                    <EstadoBadge
+                      hbl={hbl}
+                      estado={parada.estados_hbl?.[hbl] ?? parada.estado}
+                      tamano="xs"
+                      editable
+                      opciones={ESTADOS_REPARTIDOR}
+                      guardar={(nuevo) => onCambiarEstado(hbl, nuevo)}
+                    />
+                  </div>
                 ))}
               </div>
             </div>
@@ -721,6 +777,7 @@ function ProvinciaCard({
   onVerParadas,
   onDescargar,
   onCopiar,
+  onCambiarEstado,
 }: {
   provincia: ProvinciaMiRuta;
   abierta: boolean;
@@ -731,6 +788,11 @@ function ProvinciaCard({
   onVerParadas: () => void;
   onDescargar: () => void;
   onCopiar: () => void;
+  onCambiarEstado: (
+    provincia: string,
+    hbl: string,
+    estado: string
+  ) => Promise<void>;
 }) {
   const metricas = [
     { etiqueta: "Paradas", valor: provincia.paradas },
@@ -834,7 +896,12 @@ function ProvinciaCard({
                   {usd(detalle.importe_entregadas)} a pagar
                 </span>
               </div>
-              <ListaParadas paradas={detalle.paradas} />
+              <ListaParadas
+                paradas={detalle.paradas}
+                onCambiarEstado={(hbl, estado) =>
+                  onCambiarEstado(provincia.provincia, hbl, estado)
+                }
+              />
             </>
           )}
         </div>

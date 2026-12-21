@@ -68,6 +68,7 @@ USUARIO_MIO_B = "prueba_mi_ruta_b"
 # Manifiesto propio para probar el listado filtrado por parada.
 HASH_MANIFIESTO_PARADA = "prueba-hbls-por-parada"
 HBL_PARADA = ["PRUEBA-PARADA-A", "PRUEBA-PARADA-B", "PRUEBA-PARADA-OTRA"]
+HBL_PARADA_AJENA = "PRUEBA-PARADA-D"
 
 
 @pytest.fixture(scope="module")
@@ -88,6 +89,8 @@ def _borrar_datos_de_prueba():
         HBL_ENRIQUECIDO,
         HBL_INVITADO,
         HBL_ESTADO_INVITADO,
+        *HBL_PARADA,
+        HBL_PARADA_AJENA,
     ]
     usuarios = [
         USUARIO_PRUEBA,
@@ -927,7 +930,9 @@ def _preparar_dos_repartidores(cliente: TestClient) -> tuple[int, str, str]:
         cliente.delete(f"/api/rutas/repartidores/{quote(nombre)}")
 
     manifiesto_id = _crear_manifiesto_con_paradas()
-    _agregar_parada(manifiesto_id, "PRUEBA-PARADA-D", "OTRA-PROVINCIA", "MUNICIPIO-AJENO")
+    _agregar_parada(
+        manifiesto_id, HBL_PARADA_AJENA, "OTRA-PROVINCIA", "MUNICIPIO-AJENO"
+    )
 
     for nombre, usuario in (
         (REPARTIDOR_MIO_A, USUARIO_MIO_A),
@@ -1146,6 +1151,198 @@ def test_el_repartidor_descarga_el_manifiesto_de_sus_municipios(cliente):
     assert cliente.get(
         f"/api/manifiestos/exportar-mis-municipios/{manifiesto_id}"
     ).status_code == 403
+
+
+def _limpiar_estados_de_prueba(hbls: list[str]) -> None:
+    """Deja los HBLs como estaban: sin estado guardado ni historial."""
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                "DELETE FROM entregas_historial WHERE hbl = ANY(%s)", (hbls,)
+            )
+            cursor.execute("DELETE FROM entregas WHERE hbl = ANY(%s)", (hbls,))
+            cursor.execute("UPDATE hbls SET estado = NULL WHERE hbl = ANY(%s)", (hbls,))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def test_el_repartidor_no_puede_poner_estados_fuera_de_los_suyos(cliente):
+    # Desde Mi ruta el repartidor solo cierra la parada: Entregada o Devuelto
+    # Almacén. Pendiente, Despachada o un estado inventado se rechazan.
+    manifiesto_id, _, _ = _preparar_dos_repartidores(cliente)
+
+    _login(cliente, USUARIO_MIO_A, CLAVE_PRUEBA)
+    for estado in ("Pendiente", "Despachada", "Inventado"):
+        respuesta = cliente.post(
+            "/api/rutas/mios/estado",
+            json={
+                "manifiesto_id": manifiesto_id,
+                "hbl": HBL_PARADA[2],
+                "estado": estado,
+            },
+        )
+        assert respuesta.status_code == 400, f"{estado}: {respuesta.text}"
+
+    # Ningún intento rechazado cambió el estado ni dejó historial.
+    detalle = cliente.get(
+        "/api/rutas/mios/PROVINCIA-PRUEBA",
+        params={"manifiesto_id": manifiesto_id},
+    ).json()
+    estados = {
+        hbl: estado
+        for parada in detalle["paradas"]
+        for hbl, estado in parada["estados_hbl"].items()
+    }
+    assert estados[HBL_PARADA[2]] == "Pendiente"
+
+    _login(cliente, *ADMIN)
+    assert _historial(cliente, HBL_PARADA[2]) == []
+
+
+def test_el_repartidor_no_cambia_un_hbl_de_otro_repartidor(cliente):
+    # El HBL de prueba en OTRA-PROVINCIA es de REPARTIDOR_MIO_B: la cuenta de A
+    # no lo puede tocar. Un HBL que no está en el manifiesto responde 404.
+    manifiesto_id, _, _ = _preparar_dos_repartidores(cliente)
+
+    _login(cliente, USUARIO_MIO_A, CLAVE_PRUEBA)
+    ajeno = cliente.post(
+        "/api/rutas/mios/estado",
+        json={
+            "manifiesto_id": manifiesto_id,
+            "hbl": HBL_PARADA_AJENA,
+            "estado": "Entregada",
+        },
+    )
+    assert ajeno.status_code == 403, ajeno.text
+
+    inexistente = cliente.post(
+        "/api/rutas/mios/estado",
+        json={
+            "manifiesto_id": manifiesto_id,
+            "hbl": "HBL-QUE-NO-EXISTE",
+            "estado": "Entregada",
+        },
+    )
+    assert inexistente.status_code == 404, inexistente.text
+
+    # El HBL del otro repartidor sigue pendiente y sin historial.
+    _login(cliente, USUARIO_MIO_B, CLAVE_PRUEBA)
+    detalle = cliente.get(
+        "/api/rutas/mios/OTRA-PROVINCIA",
+        params={"manifiesto_id": manifiesto_id},
+    ).json()
+    parada = detalle["paradas"][0]
+    assert parada["estados_hbl"][HBL_PARADA_AJENA] == "Pendiente"
+
+    _login(cliente, *ADMIN)
+    assert _historial(cliente, HBL_PARADA_AJENA) == []
+
+
+def test_el_repartidor_marca_un_hbl_suyo_y_se_refrescan_los_totales(cliente):
+    # Cada HBL tiene su estado: en la parada de CALLE 1 (dos HBL) se marca uno
+    # y el otro sigue pendiente. Al cerrar la parada de CALLE 2 (un solo HBL)
+    # bajan las pendientes y sube la entregada.
+    manifiesto_id, _, _ = _preparar_dos_repartidores(cliente)
+
+    _login(cliente, USUARIO_MIO_A, CLAVE_PRUEBA)
+    antes = cliente.get(
+        "/api/rutas/mios", params={"manifiesto_id": manifiesto_id}
+    ).json()
+    assert antes["totales"]["pendientes"] == 2
+    assert antes["totales"]["paradas_entregadas"] == 0
+
+    try:
+        propio = cliente.post(
+            "/api/rutas/mios/estado",
+            json={
+                "manifiesto_id": manifiesto_id,
+                "hbl": HBL_PARADA[0],
+                "estado": "Entregada",
+            },
+        )
+        assert propio.status_code == 200, propio.text
+        assert propio.json() == {
+            "hbl": HBL_PARADA[0],
+            "estado": "Entregada",
+            "cambiado": True,
+        }
+
+        detalle = cliente.get(
+            "/api/rutas/mios/PROVINCIA-PRUEBA",
+            params={"manifiesto_id": manifiesto_id},
+        ).json()
+        compartida = next(
+            p for p in detalle["paradas"] if HBL_PARADA[0] in p["hbls"]
+        )
+        assert compartida["estados_hbl"][HBL_PARADA[0]] == "Entregada"
+        assert compartida["estados_hbl"][HBL_PARADA[1]] == "Pendiente"
+        assert compartida["estado"] == "Mixto"
+
+        # La parada de dos HBL aún no está cerrada: los totales no cambian.
+        intermedio = cliente.get(
+            "/api/rutas/mios", params={"manifiesto_id": manifiesto_id}
+        ).json()
+        assert intermedio["totales"]["pendientes"] == 2
+        assert intermedio["totales"]["paradas_entregadas"] == 0
+
+        cerrada = cliente.post(
+            "/api/rutas/mios/estado",
+            json={
+                "manifiesto_id": manifiesto_id,
+                "hbl": HBL_PARADA[2],
+                "estado": "Entregada",
+            },
+        )
+        assert cerrada.status_code == 200, cerrada.text
+
+        despues = cliente.get(
+            "/api/rutas/mios", params={"manifiesto_id": manifiesto_id}
+        ).json()
+        assert despues["totales"]["pendientes"] == 1
+        assert despues["totales"]["paradas_entregadas"] == 1
+
+        # Repetir el mismo estado responde bien y no duplica el historial.
+        repetida = cliente.post(
+            "/api/rutas/mios/estado",
+            json={
+                "manifiesto_id": manifiesto_id,
+                "hbl": HBL_PARADA[2],
+                "estado": "Entregada",
+            },
+        )
+        assert repetida.status_code == 200, repetida.text
+        assert repetida.json()["cambiado"] is False
+
+        # También puede devolverlo al almacén.
+        devuelta = cliente.post(
+            "/api/rutas/mios/estado",
+            json={
+                "manifiesto_id": manifiesto_id,
+                "hbl": HBL_PARADA[2],
+                "estado": "Devuelto Almacén",
+            },
+        )
+        assert devuelta.status_code == 200, devuelta.text
+
+        tras_devolver = cliente.get(
+            "/api/rutas/mios", params={"manifiesto_id": manifiesto_id}
+        ).json()
+        assert tras_devolver["totales"]["pendientes"] == 1
+        assert tras_devolver["totales"]["paradas_entregadas"] == 0
+
+        # El historial guarda quién lo hizo: el usuario del token.
+        _login(cliente, *ADMIN)
+        historial = _historial(cliente, HBL_PARADA[2])
+        assert [h["estado"] for h in historial] == [
+            "Devuelto Almacén",
+            "Entregada",
+        ]
+        assert all(h["usuario"] == USUARIO_MIO_A for h in historial)
+    finally:
+        # Deja los HBLs como estaban para las demás pruebas.
+        _limpiar_estados_de_prueba([HBL_PARADA[0], HBL_PARADA[2]])
 
 
 def test_una_cuenta_de_reparto_no_ve_la_ruta_de_otra(cliente):

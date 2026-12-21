@@ -50,6 +50,7 @@ export function PanelRuta({
   onCambiarSalida,
   onNuevaBase,
   onEditarBase,
+  onEditarCabecera,
   onBorrarBase,
   onCorregir,
 }: {
@@ -75,6 +76,7 @@ export function PanelRuta({
   onCambiarSalida: (valor: string) => void;
   onNuevaBase: () => void;
   onEditarBase: (puntoId: number) => void;
+  onEditarCabecera: () => void;
   onBorrarBase: (puntoId: number) => void;
   onCorregir: (parada: ParadaRuta) => void;
 }) {
@@ -134,23 +136,36 @@ export function PanelRuta({
                   <Plus className="h-3.5 w-3.5" /> Nueva base
                 </button>
               )}
-              {isAdmin && ruta?.origen?.tipo === "base" && ruta.origen.punto_id && (
-                <>
+              {isAdmin && repartidorSel && (
+                ruta?.origen?.tipo === "base" && ruta.origen.punto_id ? (
                   <button
                     type="button"
                     onClick={() => onEditarBase(ruta.origen!.punto_id!)}
+                    title="Cambiar nombre, dirección y coordenadas de la base"
                     className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-2 py-1 font-medium text-slate-700 transition-colors hover:bg-slate-50"
                   >
                     <Pencil className="h-3.5 w-3.5" /> Editar base
                   </button>
+                ) : (
                   <button
                     type="button"
-                    onClick={() => onBorrarBase(ruta.origen!.punto_id!)}
-                    className="inline-flex items-center gap-1 rounded-lg px-2 py-1 font-medium text-red-600 transition-colors hover:bg-red-50"
+                    onClick={onEditarCabecera}
+                    disabled={!ruta}
+                    title={`Cambiar las coordenadas de la cabecera provincial de ${provincia}`}
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-2 py-1 font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-white"
                   >
-                    <Trash2 className="h-3.5 w-3.5" /> Borrar base
+                    <Pencil className="h-3.5 w-3.5" /> Editar cabecera
                   </button>
-                </>
+                )
+              )}
+              {isAdmin && ruta?.origen?.tipo === "base" && ruta.origen.punto_id && (
+                <button
+                  type="button"
+                  onClick={() => onBorrarBase(ruta.origen!.punto_id!)}
+                  className="inline-flex items-center gap-1 rounded-lg px-2 py-1 font-medium text-red-600 transition-colors hover:bg-red-50"
+                >
+                  <Trash2 className="h-3.5 w-3.5" /> Borrar base
+                </button>
               )}
             </div>
           </div>

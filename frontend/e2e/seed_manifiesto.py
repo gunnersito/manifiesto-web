@@ -152,6 +152,16 @@ def main() -> None:
             sembrar_guest(cursor)
             sembrar_reparto(cursor)
             cursor.execute("DELETE FROM manifiestos WHERE hash_archivo = %s", (HASH_E2E,))
+            # Los estados guardados no caen con el manifiesto: se limpian para
+            # que una siembra repetida deje todos los HBL en Pendiente.
+            hbls_sembrados = [fila[0] for fila in filas]
+            cursor.execute(
+                "DELETE FROM entregas_historial WHERE hbl = ANY(%s)",
+                (hbls_sembrados,),
+            )
+            cursor.execute(
+                "DELETE FROM entregas WHERE hbl = ANY(%s)", (hbls_sembrados,)
+            )
             cursor.execute(
                 """
                 INSERT INTO manifiestos (

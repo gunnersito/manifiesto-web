@@ -320,6 +320,48 @@ test("el reparto no abre la pantalla de Subir y cae en Mi ruta", async ({ page }
   await expect(page.getByRole("button", { name: /Subir y Procesar/ })).toHaveCount(0);
 });
 
+// El repartidor marca un HBL como Entregada desde Mi ruta. El selector de cada
+// HBL guarda el cambio y, al recargar, el estado sigue siendo Entregada.
+test("el repartidor marca un HBL como Entregada desde Mi ruta", async ({ page }) => {
+  const usuario = process.env.E2E_REPARTIDOR_USER;
+  const clave = process.env.E2E_REPARTIDOR_PASSWORD;
+  expect(usuario, "Falta E2E_REPARTIDOR_USER").toBeTruthy();
+  expect(clave, "Falta E2E_REPARTIDOR_PASSWORD").toBeTruthy();
+
+  await entrarSinAdmin(page, usuario!, clave!);
+  await expect(page).toHaveURL(/\/mi-ruta$/);
+
+  const tarjeta = page
+    .locator("section")
+    .filter({ has: page.getByRole("heading", { name: "ARTEMISA", exact: true }) });
+  await expect(tarjeta).toBeVisible();
+  await tarjeta.getByRole("button", { name: "Ver paradas" }).click();
+
+  const selector = page.getByLabel("Estado del HBL E2E-A01");
+  await expect(selector).toBeVisible();
+  await expect(selector).toHaveValue("Pendiente");
+  // El repartidor solo puede elegir Entregada o Devuelto Almacén; el estado
+  // actual se muestra para que el selector no salga vacío.
+  expect(await selector.locator("option").allTextContents()).toEqual([
+    "Pendiente",
+    "Entregada",
+    "Devuelto Almacén",
+  ]);
+
+  await selector.selectOption("Entregada");
+  await expect(page.getByText("E2E-A01: Entregada.")).toBeVisible();
+  await expect(selector).toHaveValue("Entregada");
+
+  // Al recargar se pide la ruta otra vez: el cambio quedó guardado en la API.
+  await page.reload();
+  const tarjetaRecargada = page
+    .locator("section")
+    .filter({ has: page.getByRole("heading", { name: "ARTEMISA", exact: true }) });
+  await expect(tarjetaRecargada).toBeVisible();
+  await tarjetaRecargada.getByRole("button", { name: "Ver paradas" }).click();
+  await expect(page.getByLabel("Estado del HBL E2E-A01")).toHaveValue("Entregada");
+});
+
 // La exportación descarga un binario a través del proxy /api: si la cookie no
 // llegase o la respuesta se rompiese, el navegador no recibiría el Excel.
 test("exportación descarga el Excel por el proxy /api", async ({ page }) => {

@@ -5,6 +5,7 @@ import {
   Download,
   Loader2,
   MapPin,
+  Pencil,
   Plus,
   Search,
   Trash2,
@@ -48,6 +49,7 @@ export function PanelRuta({
   onReintentarCoordenadas,
   onCambiarSalida,
   onNuevaBase,
+  onEditarBase,
   onBorrarBase,
   onCorregir,
 }: {
@@ -72,6 +74,7 @@ export function PanelRuta({
   onReintentarCoordenadas: () => void;
   onCambiarSalida: (valor: string) => void;
   onNuevaBase: () => void;
+  onEditarBase: (puntoId: number) => void;
   onBorrarBase: (puntoId: number) => void;
   onCorregir: (parada: ParadaRuta) => void;
 }) {
@@ -132,13 +135,22 @@ export function PanelRuta({
                 </button>
               )}
               {isAdmin && ruta?.origen?.tipo === "base" && ruta.origen.punto_id && (
-                <button
-                  type="button"
-                  onClick={() => onBorrarBase(ruta.origen!.punto_id!)}
-                  className="inline-flex items-center gap-1 rounded-lg px-2 py-1 font-medium text-red-600 transition-colors hover:bg-red-50"
-                >
-                  <Trash2 className="h-3.5 w-3.5" /> Borrar base
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => onEditarBase(ruta.origen!.punto_id!)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-2 py-1 font-medium text-slate-700 transition-colors hover:bg-slate-50"
+                  >
+                    <Pencil className="h-3.5 w-3.5" /> Editar base
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onBorrarBase(ruta.origen!.punto_id!)}
+                    className="inline-flex items-center gap-1 rounded-lg px-2 py-1 font-medium text-red-600 transition-colors hover:bg-red-50"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" /> Borrar base
+                  </button>
+                </>
               )}
             </div>
           </div>

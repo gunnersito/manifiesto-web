@@ -1220,6 +1220,39 @@ def guardar_punto_partida(
         conn.close()
 
 
+def actualizar_punto_partida(
+    punto_id: int, nombre: str, direccion: str, lat: float, lon: float
+) -> bool:
+    """
+    Cambia nombre, dirección y coordenadas de una base sin cambiar su id.
+
+    Devuelve False si la base no existe. Si el nombre ya es de otra base,
+    deja el error UniqueViolation para que la ruta responda 409.
+    """
+    ahora = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                """
+                UPDATE puntos_partida
+                SET nombre = %s, direccion = %s, lat = %s, lon = %s,
+                    actualizado_en = %s
+                WHERE id = %s
+                RETURNING id
+                """,
+                (nombre, direccion, lat, lon, ahora, punto_id),
+            )
+            existe = cursor.fetchone() is not None
+        conn.commit()
+        return existe
+    except psycopg2.errors.UniqueViolation:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
 def eliminar_punto_partida(punto_id: int) -> None:
     """Borra una base de salida; las rutas que la usaban vuelven a la cabecera."""
     conn = get_db_connection()

@@ -6,13 +6,15 @@ import type { ResultadoLugar } from "@/lib/api";
 import { CajaErrorMapa } from "./caja-error-mapa";
 
 export type NuevaBase = {
+  // Presente solo cuando se edita una base que ya existe.
+  id?: number;
   nombre: string;
   direccion: string;
   lat: string;
   lon: string;
 };
 
-/** Ventana para dar de alta una base de salida y elegir sus coordenadas. */
+/** Ventana para dar de alta o editar una base de salida y elegir sus coordenadas. */
 export function DialogoBase({
   nuevaBase,
   resultados,
@@ -53,7 +55,13 @@ export function DialogoBase({
   onCerrar: () => void;
 }) {
   return (
-    <Modal isOpen={nuevaBase !== null} onClose={onCerrar} title="Nueva base de salida">
+    <Modal
+      isOpen={nuevaBase !== null}
+      onClose={onCerrar}
+      title={
+        nuevaBase?.id != null ? "Editar base de salida" : "Nueva base de salida"
+      }
+    >
       {nuevaBase && (
         <div className="space-y-4">
           <div>
@@ -250,7 +258,7 @@ export function DialogoBase({
               className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-primary/90 disabled:opacity-60"
             >
               {guardando && <Loader2 className="h-4 w-4 animate-spin" />}
-              Guardar
+              {nuevaBase.id != null ? "Guardar cambios" : "Guardar"}
             </button>
           </div>
         </div>

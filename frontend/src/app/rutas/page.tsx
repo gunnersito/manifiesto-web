@@ -8,6 +8,7 @@ import { AlertTriangle, Loader2, Route, Truck, Upload } from "lucide-react";
 import { useManifiesto } from "@/contexts/ManifiestoContext";
 import {
   asignarRepartidor,
+  actualizarPuntoPartida,
   asignarRepartidorATodos,
   asignarSalidaRuta,
   buscarPuntoPartida,
@@ -506,11 +507,28 @@ export default function RutasPage() {
     );
   };
 
-  // Crea la base y la deja como salida del repartidor.
+  // Crea la base y la deja como salida del repartidor, o guarda los cambios
+  // de la base que se está editando.
   const crearBase = async (nombre: string, lat: number, lon: number) => {
     if (!nuevaBase || !manifiestoId || !repartidorSel) return;
     setGuardandoBase(true);
     try {
+      if (nuevaBase.id != null) {
+        const { puntos: actualizados } = await actualizarPuntoPartida(
+          nuevaBase.id,
+          { nombre, direccion: nuevaBase.direccion.trim(), lat, lon }
+        );
+        setPuntos(actualizados);
+        setNuevaBase(null);
+        setResultadosBase([]);
+        setRespaldoBase(false);
+        setResultadoSel(null);
+        setErrorBase(null);
+        setConfirmacion(null);
+        setVersionRuta((v) => v + 1);
+        toast.success(`Base actualizada: ${nombre}`);
+        return;
+      }
       const { puntos: actualizados, id } = await crearPuntoPartida({
         nombre,
         direccion: nuevaBase.direccion.trim(),
@@ -572,6 +590,25 @@ export default function RutasPage() {
       return;
     }
     await crearBase(nombre, lat, lon);
+  };
+
+  // Abre el mismo formulario de alta con los datos de la base cargados.
+  const editarBase = (puntoId: number) => {
+    const base = puntos.find((punto) => punto.id === puntoId);
+    if (!base) return;
+    setNuevaBase({
+      id: base.id,
+      nombre: base.nombre,
+      direccion: base.direccion,
+      lat: String(base.lat),
+      lon: String(base.lon),
+    });
+    setResultadosBase([]);
+    setRespaldoBase(false);
+    setResultadoSel(null);
+    setErrorBase(null);
+    setErrorConReintento(false);
+    setConfirmacion(null);
   };
 
   const borrarBase = (puntoId: number) => {
@@ -828,6 +865,7 @@ export default function RutasPage() {
                 setErrorConReintento(false);
                 setConfirmacion(null);
               }}
+              onEditarBase={editarBase}
               onBorrarBase={borrarBase}
               onCorregir={abrirCorreccion}
             />

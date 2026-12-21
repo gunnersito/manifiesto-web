@@ -404,6 +404,20 @@ export async function crearPuntoPartida(datos: {
   return response.data;
 }
 
+// Cambia nombre, dirección y coordenadas de una base sin crear otra.
+export async function actualizarPuntoPartida(
+  id: number,
+  datos: {
+    nombre: string;
+    direccion: string;
+    lat: number;
+    lon: number;
+  }
+): Promise<{ puntos: PuntoPartida[]; id: number }> {
+  const response = await api.put(`/rutas/puntos-partida/${id}`, datos);
+  return response.data;
+}
+
 export async function eliminarPuntoPartida(id: number): Promise<PuntoPartida[]> {
   const response = await api.delete(`/rutas/puntos-partida/${id}`);
   return response.data.puntos;

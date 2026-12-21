@@ -15,6 +15,7 @@ from typing import Optional
 
 import pandas as pd
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from psycopg2.errors import UniqueViolation
 from pydantic import BaseModel
 
 from app.api.routes.manifiestos import (
@@ -30,6 +31,7 @@ from app.core.config import (
     COL_PROVINCIA,
 )
 from app.core.database import (
+    actualizar_punto_partida,
     asignar_municipios,
     crear_repartidor,
     eliminar_correccion,
@@ -297,9 +299,8 @@ def obtener_puntos_partida():
     return {"puntos": listar_puntos_partida()}
 
 
-@router.post("/puntos-partida", dependencies=[Depends(verificar_admin)])
-def crear_punto_partida(datos: PuntoPartidaNuevo):
-    """Crea una base de salida (o actualiza la que tenga ese nombre)."""
+def _validar_punto_partida(datos: PuntoPartidaNuevo) -> tuple[str, str]:
+    """Nombre y dirección limpios, o error 400 si no sirven."""
     nombre = datos.nombre.strip()
     if not nombre:
         raise HTTPException(status_code=400, detail="El nombre no puede estar vacío")
@@ -307,10 +308,36 @@ def crear_punto_partida(datos: PuntoPartidaNuevo):
         raise HTTPException(status_code=400, detail="La latitud debe estar entre -90 y 90")
     if not -180 <= datos.lon <= 180:
         raise HTTPException(status_code=400, detail="La longitud debe estar entre -180 y 180")
+    return nombre, datos.direccion.strip()
 
-    punto_id = guardar_punto_partida(
-        nombre, datos.direccion.strip(), datos.lat, datos.lon
-    )
+
+@router.post("/puntos-partida", dependencies=[Depends(verificar_admin)])
+def crear_punto_partida(datos: PuntoPartidaNuevo):
+    """Crea una base de salida (o actualiza la que tenga ese nombre)."""
+    nombre, direccion = _validar_punto_partida(datos)
+    punto_id = guardar_punto_partida(nombre, direccion, datos.lat, datos.lon)
+    return {"id": punto_id, "puntos": listar_puntos_partida()}
+
+
+@router.put("/puntos-partida/{punto_id}", dependencies=[Depends(verificar_admin)])
+def editar_punto_partida(punto_id: int, datos: PuntoPartidaNuevo):
+    """
+    Cambia nombre, dirección y coordenadas de una base.
+
+    Conserva su id, así que los repartidores que salen de ella siguen
+    asignados y la ruta se recalcula con los datos nuevos.
+    """
+    nombre, direccion = _validar_punto_partida(datos)
+    try:
+        actualizada = actualizar_punto_partida(
+            punto_id, nombre, direccion, datos.lat, datos.lon
+        )
+    except UniqueViolation as error:
+        raise HTTPException(
+            status_code=409, detail="Ya existe otra base con ese nombre"
+        ) from error
+    if not actualizada:
+        raise HTTPException(status_code=404, detail="Ese punto de partida no existe")
     return {"id": punto_id, "puntos": listar_puntos_partida()}
 
 

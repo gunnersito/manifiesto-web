@@ -28,9 +28,9 @@ def enriquecer_df_con_estados(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
-def guardar_estado(hbl: str, estado: str, usuario: str = None):
+def guardar_estado(hbl: str, estado: str, usuario: str = None) -> bool:
     """Wrapper del guardar_estado de la BD (para tenerlo todo en un solo servicio)."""
-    db_guardar_estado(hbl, estado, usuario)
+    return db_guardar_estado(hbl, estado, usuario)
 
 
 def eliminar_estado(hbl: str):

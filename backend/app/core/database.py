@@ -936,6 +936,50 @@ def eliminar_repartidor(nombre: str) -> None:
         conn.close()
 
 
+def renombrar_repartidor(nombre: str, nuevo: str) -> str:
+    """
+    Cambia el nombre de un repartidor y actualiza todo lo que lo usa.
+
+    Devuelve "ok", "no_existe" o "duplicado". Los municipios, las bases de
+    salida y la cuenta vinculada pasan al nombre nuevo en la misma transacción.
+    """
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                "SELECT 1 FROM repartidores WHERE nombre = %s", (nombre,)
+            )
+            if cursor.fetchone() is None:
+                return "no_existe"
+            if nuevo != nombre:
+                cursor.execute(
+                    "SELECT 1 FROM repartidores WHERE nombre = %s", (nuevo,)
+                )
+                if cursor.fetchone() is not None:
+                    return "duplicado"
+                cursor.execute(
+                    "UPDATE repartidores SET nombre = %s WHERE nombre = %s",
+                    (nuevo, nombre),
+                )
+                cursor.execute(
+                    "UPDATE asignaciones_repartidor SET repartidor = %s "
+                    "WHERE repartidor = %s",
+                    (nuevo, nombre),
+                )
+                cursor.execute(
+                    "UPDATE salidas_ruta SET repartidor = %s WHERE repartidor = %s",
+                    (nuevo, nombre),
+                )
+                cursor.execute(
+                    "UPDATE usuarios SET repartidor = %s WHERE repartidor = %s",
+                    (nuevo, nombre),
+                )
+        conn.commit()
+        return "ok"
+    finally:
+        conn.close()
+
+
 def repartidor_de_usuario(username: str) -> str | None:
     """
     Repartidor vinculado a una cuenta, o None si no tiene perfil.

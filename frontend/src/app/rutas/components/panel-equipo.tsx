@@ -3,6 +3,7 @@
 import {
   KeyRound,
   MapPin,
+  Pencil,
   Plus,
   Trash2,
   Truck,
@@ -32,6 +33,7 @@ export function PanelEquipo({
   onAgregar,
   onElegir,
   onBorrar,
+  onEditar,
   onAbrirAcceso,
   onCambiarAsignacion,
   onElegirParaTodos,
@@ -47,6 +49,7 @@ export function PanelEquipo({
   onAgregar: (evento: React.FormEvent) => void;
   onElegir: (nombre: string) => void;
   onBorrar: (nombre: string) => void;
+  onEditar: (nombre: string) => void;
   onAbrirAcceso: (nombre: string) => void;
   onCambiarAsignacion: (municipio: string, valor: string) => void;
   onElegirParaTodos: (nombre: string) => void;
@@ -123,6 +126,17 @@ export function PanelEquipo({
                         title="Crear acceso"
                       >
                         <KeyRound className="h-4 w-4" />
+                      </button>
+                    )}
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        onClick={() => onEditar(nombre)}
+                        className="rounded-md p-2 text-slate-400 transition-colors hover:bg-primary/5 hover:text-primary"
+                        aria-label={`Editar ${nombre}`}
+                        title="Editar repartidor"
+                      >
+                        <Pencil className="h-4 w-4" />
                       </button>
                     )}
                     {isAdmin && (

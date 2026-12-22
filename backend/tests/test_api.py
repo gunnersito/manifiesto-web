@@ -536,6 +536,95 @@ def test_asignar_todos_los_municipios_de_una_vez(cliente):
         cliente.delete(f"/api/rutas/repartidores/{repartidor}")
 
 
+def test_editar_repartidor_conserva_municipios_y_cuenta(cliente):
+    """Renombrar un repartidor actualiza sus municipios y su cuenta."""
+    _login(cliente, *ADMIN)
+    manifiesto_id = _crear_manifiesto_con_paradas()
+    viejo = "PRUEBA-EDITAR-REPARTIDOR"
+    nuevo = "PRUEBA-EDITAR-REPARTIDOR-NUEVO"
+    otro = "PRUEBA-EDITAR-OTRO"
+    usuario = "prueba_editar_repartidor"
+
+    cliente.delete(f"/api/usuarios/{usuario}")
+    for nombre in (viejo, nuevo, otro):
+        cliente.delete(f"/api/rutas/repartidores/{nombre}")
+
+    try:
+        assert cliente.post(
+            "/api/rutas/repartidores", json={"nombre": viejo}
+        ).status_code == 200
+        assert cliente.post(
+            "/api/rutas/repartidores", json={"nombre": otro}
+        ).status_code == 200
+        asignado = cliente.put(
+            "/api/rutas/asignaciones/todos",
+            json={
+                "manifiesto_id": manifiesto_id,
+                "provincia": "PROVINCIA-PRUEBA",
+                "repartidor": viejo,
+            },
+        )
+        assert asignado.status_code == 200, asignado.text
+        resumen = cliente.get(
+            f"/api/rutas/{manifiesto_id}", params={"provincia": "PROVINCIA-PRUEBA"}
+        )
+        antes = resumen.json()["municipios"]
+        assert antes and all(m["repartidor"] == viejo for m in antes)
+        creado = cliente.post(
+            "/api/usuarios/",
+            json={
+                "username": usuario,
+                "password": CLAVE_PRUEBA,
+                "role": "repartidor",
+                "repartidor": viejo,
+            },
+        )
+        assert creado.status_code == 200, creado.text
+
+        # Un nombre vacío o ya usado se rechaza sin tocar nada.
+        assert cliente.put(
+            f"/api/rutas/repartidores/{viejo}", json={"nombre": "   "}
+        ).status_code == 400
+        assert cliente.put(
+            f"/api/rutas/repartidores/{viejo}", json={"nombre": otro}
+        ).status_code == 409
+
+        cambio = cliente.put(
+            f"/api/rutas/repartidores/{viejo}", json={"nombre": nuevo}
+        )
+        assert cambio.status_code == 200, cambio.text
+        assert nuevo in cambio.json()["repartidores"]
+        assert viejo not in cambio.json()["repartidores"]
+
+        resumen = cliente.get(
+            f"/api/rutas/{manifiesto_id}", params={"provincia": "PROVINCIA-PRUEBA"}
+        )
+        assert resumen.status_code == 200, resumen.text
+        assert [m["repartidor"] for m in resumen.json()["municipios"]] == [
+            nuevo for _ in antes
+        ]
+        fila = next(
+            u
+            for u in cliente.get("/api/usuarios/").json()
+            if u["username"] == usuario
+        )
+        assert fila["repartidor"] == nuevo
+
+        # La cuenta sigue vinculada al repartidor con su nombre nuevo.
+        _login(cliente, usuario, CLAVE_PRUEBA)
+        perfil = cliente.get("/api/usuarios/perfil/repartidor")
+        assert perfil.status_code == 200, perfil.text
+        assert perfil.json()["repartidor"] == nuevo
+        assert cliente.put(
+            f"/api/rutas/repartidores/{nuevo}", json={"nombre": "Otro nombre"}
+        ).status_code == 403
+    finally:
+        _login(cliente, *ADMIN)
+        cliente.delete(f"/api/usuarios/{usuario}")
+        for nombre in (viejo, nuevo, otro):
+            cliente.delete(f"/api/rutas/repartidores/{nombre}")
+
+
 def test_las_exportaciones_salen_de_la_tabla_hbls(cliente):
     """Las cuatro exportaciones se generan con las filas guardadas, sin Excel."""
     _login(cliente, *ADMIN)

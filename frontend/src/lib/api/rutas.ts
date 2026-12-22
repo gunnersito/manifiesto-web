@@ -184,6 +184,17 @@ export async function crearRepartidor(nombre: string): Promise<string[]> {
   return response.data.repartidores;
 }
 
+export async function editarRepartidor(
+  nombre: string,
+  nuevo: string
+): Promise<string[]> {
+  const response = await api.put(
+    `/rutas/repartidores/${encodeURIComponent(nombre)}`,
+    { nombre: nuevo }
+  );
+  return response.data.repartidores;
+}
+
 export async function eliminarRepartidor(nombre: string): Promise<string[]> {
   const response = await api.delete(
     `/rutas/repartidores/${encodeURIComponent(nombre)}`

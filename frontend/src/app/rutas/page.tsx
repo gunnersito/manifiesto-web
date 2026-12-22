@@ -19,6 +19,7 @@ import {
   crearRepartidor,
   crearUsuario,
   descargarRutaRepartidorExcel,
+  editarRepartidor,
   eliminarPuntoPartida,
   eliminarRepartidor,
   obtenerPuntosPartida,
@@ -38,6 +39,10 @@ import {
 import { PanelEquipo } from "./components/panel-equipo";
 import { PanelRuta } from "./components/panel-ruta";
 import { DialogoAcceso, type NuevoAcceso } from "./components/dialogo-acceso";
+import {
+  DialogoRepartidor,
+  type RepartidorEditado,
+} from "./components/dialogo-repartidor";
 import { DialogoBase, type NuevaBase } from "./components/dialogo-base";
 import {
   DialogoConfirmacion,
@@ -67,6 +72,8 @@ export default function RutasPage() {
   const [repartidores, setRepartidores] = useState<string[]>([]);
   const [puntos, setPuntos] = useState<PuntoPartida[]>([]);
   const [nuevoRepartidor, setNuevoRepartidor] = useState("");
+  const [repartidorEditado, setRepartidorEditado] = useState<RepartidorEditado | null>(null);
+  const [guardandoRepartidor, setGuardandoRepartidor] = useState(false);
   const [asignandoTodos, setAsignandoTodos] = useState(false);
   const [repartidorSel, setRepartidorSel] = useState("");
 
@@ -292,6 +299,44 @@ export default function RutasPage() {
       setVersionRuta((v) => v + 1);
     } catch {
       toast.error("No se pudo eliminar el repartidor");
+    }
+  };
+
+  const abrirEditarRepartidor = (nombre: string) => {
+    setRepartidorEditado({ original: nombre, nombre });
+  };
+
+  const guardarRepartidor = async (evento: React.FormEvent) => {
+    evento.preventDefault();
+    if (!repartidorEditado) return;
+    const original = repartidorEditado.original;
+    const nuevo = repartidorEditado.nombre.trim();
+    if (!nuevo) {
+      toast.error("El nombre no puede estar vacío");
+      return;
+    }
+    if (nuevo === original) {
+      setRepartidorEditado(null);
+      return;
+    }
+    setGuardandoRepartidor(true);
+    try {
+      setRepartidores(await editarRepartidor(original, nuevo));
+      if (repartidorSel === original) {
+        setRepartidorSel(nuevo);
+        window.localStorage.setItem(CLAVE_REPARTIDOR, nuevo);
+      }
+      setRepartidorEditado(null);
+      toast.success(`Repartidor renombrado a ${nuevo}`);
+      await cargarResumen();
+      await cargarAccesos();
+      setVersionRuta((v) => v + 1);
+    } catch (err: any) {
+      toast.error(
+        err?.response?.data?.detail || "No se pudo editar el repartidor"
+      );
+    } finally {
+      setGuardandoRepartidor(false);
     }
   };
 
@@ -865,6 +910,7 @@ export default function RutasPage() {
               onAgregar={agregarRepartidor}
               onElegir={elegirRepartidor}
               onBorrar={borrarRepartidor}
+              onEditar={abrirEditarRepartidor}
               onAbrirAcceso={abrirAcceso}
               onCambiarAsignacion={cambiarAsignacion}
               onElegirParaTodos={elegirRepartidorParaTodos}
@@ -991,6 +1037,18 @@ export default function RutasPage() {
         }
         onCrear={crearAcceso}
         onCerrar={() => setAcceso(null)}
+      />
+
+      <DialogoRepartidor
+        editado={repartidorEditado}
+        guardando={guardandoRepartidor}
+        onNombre={(valor) =>
+          setRepartidorEditado((actual) =>
+            actual ? { ...actual, nombre: valor } : actual
+          )
+        }
+        onGuardar={guardarRepartidor}
+        onCerrar={() => setRepartidorEditado(null)}
       />
 
       <DialogoConfirmacion

@@ -37,6 +37,7 @@ from app.core.database import (
     eliminar_correccion,
     eliminar_punto_partida,
     eliminar_repartidor,
+    renombrar_repartidor,
     guardar_asignacion,
     guardar_correccion,
     guardar_geocodificaciones,
@@ -273,6 +274,20 @@ def nuevo_repartidor(datos: RepartidorNuevo):
     if not nombre:
         raise HTTPException(status_code=400, detail="El nombre no puede estar vacío")
     if not crear_repartidor(nombre):
+        raise HTTPException(status_code=409, detail="Ese repartidor ya existe")
+    return {"repartidores": listar_repartidores()}
+
+
+@router.put("/repartidores/{nombre}", dependencies=[Depends(verificar_admin)])
+def editar_repartidor(nombre: str, datos: RepartidorNuevo):
+    """Cambia el nombre del repartidor sin perder municipios, base ni cuenta."""
+    nuevo = datos.nombre.strip()
+    if not nuevo:
+        raise HTTPException(status_code=400, detail="El nombre no puede estar vacío")
+    resultado = renombrar_repartidor(nombre, nuevo)
+    if resultado == "no_existe":
+        raise HTTPException(status_code=404, detail="Ese repartidor no existe")
+    if resultado == "duplicado":
         raise HTTPException(status_code=409, detail="Ese repartidor ya existe")
     return {"repartidores": listar_repartidores()}
 

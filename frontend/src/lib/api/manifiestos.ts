@@ -104,6 +104,8 @@ export interface GuardarManifiestoResponse {
   total_filas: number;
   provincias: ManifiestoResumen[];
   mensaje?: string;
+  /** Municipios que heredaron el repartidor del manifiesto anterior. */
+  asignaciones_copiadas?: number;
 }
 
 export async function guardarManifiesto(

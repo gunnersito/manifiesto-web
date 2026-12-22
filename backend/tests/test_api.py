@@ -30,6 +30,7 @@ from openpyxl import load_workbook  # noqa: E402
 
 from app.core.config import COL_HBL  # noqa: E402
 from app.core.database import (  # noqa: E402
+    copiar_asignaciones_anteriores,
     get_db_connection,
     hay_hbls_sin_datos_extra,
     obtener_estados_por_hbls,
@@ -623,6 +624,134 @@ def test_editar_repartidor_conserva_municipios_y_cuenta(cliente):
         cliente.delete(f"/api/usuarios/{usuario}")
         for nombre in (viejo, nuevo, otro):
             cliente.delete(f"/api/rutas/repartidores/{nombre}")
+
+
+def test_un_manifiesto_nuevo_copia_las_asignaciones_del_anterior():
+    """Al cargar un manifiesto, cada municipio hereda su repartidor anterior."""
+    hashes = ["prueba-copiar-viejo-1", "prueba-copiar-viejo-2", "prueba-copiar-nuevo"]
+    repartidores = ["PRUEBA-COPIAR-ANA", "PRUEBA-COPIAR-LUIS"]
+
+    def _borrar():
+        conn = get_db_connection()
+        try:
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    "DELETE FROM manifiestos WHERE hash_archivo = ANY(%s)", (hashes,)
+                )
+                cursor.execute(
+                    "DELETE FROM repartidores WHERE nombre = ANY(%s)", (repartidores,)
+                )
+            conn.commit()
+        finally:
+            conn.close()
+
+    def _manifiesto(hash_archivo: str, fecha: str, paradas: list, asignaciones: list) -> int:
+        """Crea un manifiesto con sus HBLs y sus asignaciones."""
+        conn = get_db_connection()
+        try:
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    """
+                    INSERT INTO manifiestos (
+                        nombre_archivo, hash_archivo, fecha_subida, total_filas,
+                        total_provincias, total_paradas, total_bultos, resumen_json
+                    ) VALUES ('prueba.xlsx', %s, %s, %s, 1, 1, 1, '[]')
+                    RETURNING id
+                    """,
+                    (hash_archivo, fecha, len(paradas)),
+                )
+                manifiesto_id = cursor.fetchone()[0]
+                for provincia, municipio in paradas:
+                    cursor.execute(
+                        """
+                        INSERT INTO hbls (
+                            manifiesto_id, hbl, provincia, municipio, direccion,
+                            remitente, destinatario, telefono, contenido,
+                            bultos, peso, parada, datos_extra
+                        ) VALUES (%s, %s, %s, %s, 'CALLE 1', '', '', '', '', 1, 1, 1, '{}')
+                        """,
+                        (manifiesto_id, f"{hash_archivo}-{municipio}", provincia, municipio),
+                    )
+                for provincia, municipio, repartidor in asignaciones:
+                    cursor.execute(
+                        """
+                        INSERT INTO asignaciones_repartidor
+                            (manifiesto_id, provincia, municipio, repartidor)
+                        VALUES (%s, %s, %s, %s)
+                        """,
+                        (manifiesto_id, provincia, municipio, repartidor),
+                    )
+            conn.commit()
+        finally:
+            conn.close()
+        return manifiesto_id
+
+    _borrar()
+    try:
+        conn = get_db_connection()
+        try:
+            with conn.cursor() as cursor:
+                for nombre in repartidores:
+                    cursor.execute(
+                        "INSERT INTO repartidores (nombre) VALUES (%s)", (nombre,)
+                    )
+            conn.commit()
+        finally:
+            conn.close()
+
+        # Dos manifiestos viejos: en el más reciente ANA pasa a LUIS en M1.
+        _manifiesto(
+            hashes[0],
+            "2026-01-01 10:00:00",
+            [("PROV-A", "M1"), ("PROV-A", "M2")],
+            [("PROV-A", "M1", repartidores[0]), ("PROV-A", "M2", repartidores[0])],
+        )
+        _manifiesto(
+            hashes[1],
+            "2026-01-02 10:00:00",
+            [("PROV-A", "M1")],
+            [("PROV-A", "M1", repartidores[1])],
+        )
+        nuevo = _manifiesto(
+            hashes[2],
+            "2026-01-03 10:00:00",
+            [
+                ("PROV-A", "M1"),
+                ("PROV-A", "M2"),
+                ("PROV-A", "M3"),
+                ("PROV-B", "M1"),
+            ],
+            [],
+        )
+
+        assert copiar_asignaciones_anteriores(nuevo) == 2
+
+        conn = get_db_connection()
+        try:
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    "SELECT provincia, municipio, repartidor "
+                    "FROM asignaciones_repartidor WHERE manifiesto_id = %s",
+                    (nuevo,),
+                )
+                asignadas = {
+                    (provincia, municipio): repartidor
+                    for provincia, municipio, repartidor in cursor.fetchall()
+                }
+        finally:
+            conn.close()
+
+        # M1 toma la última asignación (LUIS), M2 la de su último manifiesto
+        # (ANA), y los nuevos o de otra provincia quedan sin asignar.
+        assert asignadas == {
+            ("PROV-A", "M1"): repartidores[1],
+            ("PROV-A", "M2"): repartidores[0],
+        }
+
+        # Repetir la copia no cambia nada ni duplica filas.
+        assert copiar_asignaciones_anteriores(nuevo) == 0
+    finally:
+        _borrar()
 
 
 def test_las_exportaciones_salen_de_la_tabla_hbls(cliente):

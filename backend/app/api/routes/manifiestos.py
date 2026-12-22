@@ -42,6 +42,7 @@ from app.services.excel_exporter import (
 )
 from app.core.database import (
     guardar_manifiesto,
+    copiar_asignaciones_anteriores,
     listar_manifiestos,
     obtener_manifiesto,
     obtener_hbls,
@@ -427,7 +428,25 @@ async def guardar_endpoint(
             detalle = "No se pudo guardar el archivo en el almacenamiento y el manifiesto quedó incompleto. Avisa al administrador."
         raise HTTPException(status_code=503, detail=detalle) from error
 
-    return {"status": "success", "manifiesto_id": manifiesto_id, "total_filas": len(df), "provincias": resumen}
+    # Cada municipio recibe al repartidor que tenía en el manifiesto anterior.
+    # Los municipios nuevos se quedan sin asignar. Un fallo aquí no invalida el
+    # manifiesto ya guardado: el admin puede repartir a mano en Rutas.
+    try:
+        copiadas = copiar_asignaciones_anteriores(manifiesto_id)
+    except Exception:
+        logger.exception(
+            "No se pudieron copiar las asignaciones al manifiesto %s",
+            manifiesto_id,
+        )
+        copiadas = 0
+
+    return {
+        "status": "success",
+        "manifiesto_id": manifiesto_id,
+        "total_filas": len(df),
+        "provincias": resumen,
+        "asignaciones_copiadas": copiadas,
+    }
 
 @router.get("/lista")
 async def listar_endpoint():

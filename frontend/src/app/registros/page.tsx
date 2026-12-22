@@ -256,7 +256,7 @@ function RegistrosContent() {
     return (
       <main className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 p-8">
         <div className="max-w-3xl mx-auto">
-          <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-12 text-center">
+          <div className="bg-white rounded-2xl border border-slate-200/80 p-12 text-center">
             <List className="mx-auto mb-4 h-14 w-14 text-slate-300" />
             <h1 className="text-2xl font-bold text-slate-900 mb-2">
               No hay manifiesto cargado
@@ -403,7 +403,7 @@ function RegistrosContent() {
           {/* Chips: cada filtro aplicado se puede quitar por separado */}
           <div className="flex flex-wrap items-center gap-2">
             {chips.length === 0 ? (
-              <span className="text-xs text-slate-500">
+              <span className="text-xs text-slate-600">
                 Sin filtros aplicados: se muestra todo el manifiesto.
               </span>
             ) : (
@@ -413,7 +413,7 @@ function RegistrosContent() {
                     key={`${chip.clave}-${chip.valor ?? ""}`}
                     className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 py-1 pl-2.5 pr-1 text-xs text-slate-700"
                   >
-                    <span className="text-slate-500">{chip.campo}:</span>
+                    <span className="text-slate-600">{chip.campo}:</span>
                     <span
                       className="max-w-[16rem] truncate font-medium"
                       title={chip.etiqueta}
@@ -423,7 +423,7 @@ function RegistrosContent() {
                     <button
                       type="button"
                       onClick={() => quitarFiltro(chip.clave, chip.valor)}
-                      className="rounded-full p-0.5 text-slate-500 transition-colors hover:bg-slate-200 hover:text-slate-900"
+                      className="rounded-full p-0.5 text-slate-600 transition-colors hover:bg-slate-200 hover:text-slate-900"
                       aria-label={`Quitar filtro ${chip.campo}`}
                     >
                       <X className="w-3 h-3" />
@@ -450,7 +450,7 @@ function RegistrosContent() {
               <p className="text-sm text-slate-600">Cargando registros...</p>
             </div>
           ) : !datos || datos.hbls.length === 0 ? (
-            <div className="p-12 text-center text-slate-500">
+            <div className="p-12 text-center text-slate-600">
               No hay registros que coincidan con los filtros.
             </div>
           ) : (
@@ -534,7 +534,7 @@ export default function RegistrosPage() {
     <Suspense
       fallback={
         <main className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 p-8">
-          <div className="mx-auto max-w-7xl py-12 text-center text-slate-500">
+          <div className="mx-auto max-w-7xl py-12 text-center text-slate-600">
             Cargando registros...
           </div>
         </main>
@@ -584,7 +584,7 @@ function FilaRegistro({ hbl }: { hbl: HBLRegistro }) {
         <div className="font-mono text-xs font-semibold text-slate-900 truncate" title={hbl.hbl}>
           {hbl.hbl}
         </div>
-        <div className="text-[10px] text-slate-500 mt-0.5">
+        <div className="text-[10px] text-slate-600 mt-0.5">
           {hbl.bultos} bulto{hbl.bultos !== 1 ? "s" : ""} · {typeof hbl.peso === "number" ? kg(hbl.peso) : "—"}
         </div>
       </div>
@@ -605,7 +605,7 @@ function FilaRegistro({ hbl }: { hbl: HBLRegistro }) {
             {hbl.destinatario || "—"}
           </div>
           {hbl.telefono && (
-            <div className="flex items-center gap-1 text-[10px] text-slate-500" title={hbl.telefono}>
+            <div className="flex items-center gap-1 text-[10px] text-slate-600" title={hbl.telefono}>
               <Phone className="w-3 h-3 flex-shrink-0" />
               <span className="truncate">{hbl.telefono}</span>
             </div>
@@ -620,10 +620,10 @@ function FilaRegistro({ hbl }: { hbl: HBLRegistro }) {
           <div className="text-xs font-medium text-slate-900 truncate" title={hbl.municipio}>
             {hbl.municipio}
           </div>
-          <div className="text-[10px] text-slate-500 truncate" title={hbl.provincia}>
+          <div className="text-[10px] text-slate-600 truncate" title={hbl.provincia}>
             {hbl.provincia}
           </div>
-          <div className="text-[10px] text-slate-500 truncate" title={hbl.direccion}>
+          <div className="text-[10px] text-slate-600 truncate" title={hbl.direccion}>
             {hbl.direccion}
           </div>
         </div>
@@ -667,7 +667,7 @@ function FilaRegistro({ hbl }: { hbl: HBLRegistro }) {
             <span className="font-mono text-sm font-semibold text-slate-900">
               {hbl.hbl}
             </span>
-            <span className="text-xs text-slate-500">Más reciente primero</span>
+            <span className="text-xs text-slate-600">Más reciente primero</span>
           </div>
 
           {cargandoHistorial ? (
@@ -694,7 +694,7 @@ function FilaRegistro({ hbl }: { hbl: HBLRegistro }) {
                     >
                       {cambio.estado}
                     </span>
-                    <span className="text-[11px] text-slate-500">{cambio.fecha_hora}</span>
+                    <span className="text-[11px] text-slate-600">{cambio.fecha_hora}</span>
                   </div>
                   {/* Al invitado no le llega quién lo cambió: sin usuario,
                       solo se muestran el estado y la fecha. */}

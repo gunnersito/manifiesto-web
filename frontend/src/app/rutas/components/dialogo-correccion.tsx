@@ -79,7 +79,7 @@ export function DialogoCorreccion({
                 Buscar
               </button>
             </div>
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-xs text-slate-600">
               Se busca en OpenStreetMap usando el municipio y la provincia.
             </p>
           </div>

@@ -90,7 +90,7 @@ function ProvinciasContent() {
     return (
       <main className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 p-8">
         <div className="max-w-3xl mx-auto">
-          <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-12 text-center">
+          <div className="bg-white rounded-2xl border border-slate-200/80 p-12 text-center">
             <Upload className="mx-auto mb-4 h-14 w-14 text-slate-300" />
             <h1 className="text-2xl font-bold text-slate-900 mb-2">No hay manifiesto cargado</h1>
             <p className="text-slate-600 mb-6">Sube un manifiesto Excel para ver las provincias.</p>
@@ -127,7 +127,7 @@ function ProvinciasContent() {
 
 export default function ProvinciasPage() {
   return (
-    <Suspense fallback={<div className="p-8 text-center text-slate-500">Cargando provincias...</div>}>
+    <Suspense fallback={<div className="p-8 text-center text-slate-600">Cargando provincias...</div>}>
       <ProvinciasContent />
     </Suspense>
   );
@@ -251,7 +251,7 @@ function ResumenProvincias({ manifiestoId, metadata, busquedaInicial = "", estad
           </div>
         )}
 
-        <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-5">
           <div className="flex items-center justify-between gap-3 mb-3 flex-wrap">
             <div className="flex items-center gap-3">
               <CheckCircle className="w-6 h-6 text-green-600" />
@@ -298,14 +298,14 @@ function ResumenProvincias({ manifiestoId, metadata, busquedaInicial = "", estad
           cargando={cargando}
         />
 
-        <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-6">
           <h3 className="text-lg font-semibold text-slate-900 mb-2">Resumen por provincia</h3>
-          <p className="text-sm text-slate-500 mb-4">
+          <p className="text-sm text-slate-600 mb-4">
             {paradasBuscadas ? "Resultados de la búsqueda por municipio" : "Haz clic en una provincia para ver sus paradas"}
           </p>
 
           {haBuscado && (paradasBuscadas?.length === 0 || (!paradasBuscadas && provinciasAMostrar.length === 0)) ? (
-            <div className="text-center py-12 text-slate-500">No hay resultados que coincidan con los filtros.</div>
+            <div className="text-center py-12 text-slate-600">No hay resultados que coincidan con los filtros.</div>
           ) : paradasBuscadas ? (
             <div className="space-y-2">
               {paradasBuscadas.map((p, index) => (
@@ -466,7 +466,7 @@ function DetalleProvincia({ provincia, manifiestoId, metadata, busquedaInicial =
   if (loadingParadas) {
     return (
       <main className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 p-8">
-        <div className="max-w-3xl mx-auto bg-white rounded-2xl p-12 text-center shadow-sm border border-slate-200">
+        <div className="max-w-3xl mx-auto bg-white rounded-2xl p-12 text-center border border-slate-200/80">
           <Loader2 className="w-12 h-12 animate-spin text-primary mx-auto mb-4" />
           <p className="text-slate-600">Cargando paradas de {provincia}...</p>
         </div>
@@ -477,7 +477,7 @@ function DetalleProvincia({ provincia, manifiestoId, metadata, busquedaInicial =
   if (error || !paradas) {
     return (
       <main className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 p-8">
-        <div className="max-w-3xl mx-auto bg-white rounded-2xl p-12 text-center shadow-sm border border-slate-200">
+        <div className="max-w-3xl mx-auto bg-white rounded-2xl p-12 text-center border border-slate-200/80">
           <AlertTriangle className="mx-auto mb-4 h-14 w-14 text-red-400" />
           <h1 className="text-2xl font-bold text-slate-900 mb-2">Error</h1>
           <p className="text-slate-600 mb-6">{error || "No se pudieron cargar las paradas"}</p>
@@ -496,7 +496,7 @@ function DetalleProvincia({ provincia, manifiestoId, metadata, busquedaInicial =
           <ChevronLeft className="w-4 h-4" /> Volver a provincias
         </Link>
 
-        <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-6">
           <div className="flex items-center justify-between gap-3 mb-4 flex-wrap">
             <div className="flex items-center gap-3">
               <MapPin className="w-6 h-6 text-primary" />
@@ -511,16 +511,16 @@ function DetalleProvincia({ provincia, manifiestoId, metadata, busquedaInicial =
               </summary>
               <div className="absolute right-0 mt-1 w-56 bg-white border border-slate-200 rounded-lg shadow-lg z-20 py-1">
                 <button onClick={() => exportarProvinciaPorId(manifiestoId, paradas.provincia, metadata?.nombre_archivo || "")} className="w-full text-left px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-3">
-                  <Download className="w-4 h-4 text-slate-500" /> Exportar manifiesto
+                  <Download className="w-4 h-4 text-slate-600" /> Exportar manifiesto
                 </button>
                 {esAdmin && (
                 <button onClick={() => exportarHojaRutaPorId(manifiestoId, paradas.provincia, metadata?.nombre_archivo || "")} className="w-full text-left px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-3">
-                  <Truck className="w-4 h-4 text-slate-500" /> Hoja de ruta
+                  <Truck className="w-4 h-4 text-slate-600" /> Hoja de ruta
                 </button>
                 )}
                 {esAdmin && (
                 <button onClick={() => exportarPorMunicipiosPorId(manifiestoId, paradas.provincia, metadata?.nombre_archivo || "")} className="w-full text-left px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-3">
-                  <MapPin className="w-4 h-4 text-slate-500" /> Exportar por municipios
+                  <MapPin className="w-4 h-4 text-slate-600" /> Exportar por municipios
                 </button>
                 )}
               </div>
@@ -578,10 +578,10 @@ function DetalleProvincia({ provincia, manifiestoId, metadata, busquedaInicial =
         </div>
 
         {tabActivo === "paradas" ? (
-          <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+          <div className="bg-white rounded-2xl border border-slate-200/80 p-6">
             <h3 className="text-lg font-semibold text-slate-900 mb-4">Paradas ({paradas.total_paradas})</h3>
             {paradas.paradas.length === 0 ? (
-              <div className="text-center py-8 text-slate-500">No hay paradas que coincidan con los filtros.</div>
+              <div className="text-center py-8 text-slate-600">No hay paradas que coincidan con los filtros.</div>
             ) : (
               <div className="space-y-2">
                 {paradas.paradas.map((p) => (
@@ -660,12 +660,12 @@ function ParadaCard({ parada, manifiestoId, provincia, onUpdate }: { parada: Par
               <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform ${expanded ? "rotate-180" : ""}`} />
             </div>
             <p className="text-sm text-slate-600 truncate">{parada["Dirección"]}</p>
-            <p className="text-xs text-slate-500 mt-0.5">{parada.Municipio}</p>
+            <p className="text-xs text-slate-600 mt-0.5">{parada.Municipio}</p>
           </div>
           <div className="flex gap-3 text-sm flex-shrink-0 text-center">
-            <div><div className="font-bold text-slate-900">{parada["Cant HBLs"]}</div><div className="text-xs text-slate-500">HBLs</div></div>
-            <div><div className="font-bold text-slate-900">{parada.Bultos}</div><div className="text-xs text-slate-500">Bultos</div></div>
-            <div><div className="font-bold text-slate-900">{numero(parada["Peso (Kg)"], 1)}</div><div className="text-xs text-slate-500">Kg</div></div>
+            <div><div className="font-bold text-slate-900">{parada["Cant HBLs"]}</div><div className="text-xs text-slate-600">HBLs</div></div>
+            <div><div className="font-bold text-slate-900">{parada.Bultos}</div><div className="text-xs text-slate-600">Bultos</div></div>
+            <div><div className="font-bold text-slate-900">{numero(parada["Peso (Kg)"], 1)}</div><div className="text-xs text-slate-600">Kg</div></div>
           </div>
         </div>
       </button>

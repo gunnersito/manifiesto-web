@@ -48,7 +48,7 @@ export default function FiltrosBusqueda({
   ].filter(Boolean) as { key: string; label: string; valor: string; onQuitar: () => void }[];
 
   return (
-    <section className="bg-white rounded-2xl shadow-sm border border-slate-200">
+    <section className="bg-white rounded-2xl border border-slate-200/80">
       <button
         type="button"
         onClick={() => setAbierto((v) => !v)}
@@ -57,7 +57,7 @@ export default function FiltrosBusqueda({
         className="w-full flex items-center justify-between gap-3 px-5 py-4 sm:px-6 text-left"
       >
         <div className="flex items-center gap-2">
-          <SlidersHorizontal className="w-5 h-5 text-slate-500" />
+          <SlidersHorizontal className="w-5 h-5 text-slate-600" />
           <h3 className="font-semibold text-slate-900">Filtros de búsqueda</h3>
           {chips.length > 0 && (
             <span className="bg-primary/10 text-primary text-xs font-medium px-2 py-0.5 rounded-full">

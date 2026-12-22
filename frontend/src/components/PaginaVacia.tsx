@@ -8,7 +8,7 @@ export default function PaginaVacia({ titulo, descripcion, icono = "🚧" }: Pro
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 p-8">
       <div className="max-w-3xl mx-auto">
-        <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-12 text-center">
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-12 text-center">
           <div className="text-6xl mb-4">{icono}</div>
           <h1 className="text-2xl font-bold text-slate-900 mb-2">{titulo}</h1>
           <p className="text-slate-600">{descripcion}</p>

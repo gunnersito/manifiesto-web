@@ -71,13 +71,18 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-50 to-slate-100 p-4">
-      <div className="bg-white rounded-2xl shadow-lg border border-slate-200 p-8 w-full max-w-md">
+    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-background p-4">
+      {/* Halo azul muy suave detrás de la tarjeta, en la línea de la marca. */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -top-40 left-1/2 h-[520px] w-[520px] -translate-x-1/2 rounded-full bg-primary/10 blur-3xl"
+      />
+      <div className="relative w-full max-w-md rounded-2xl border border-slate-200/80 bg-white p-8 shadow-sm">
         <div className="text-center mb-8">
-          <h1 className="mb-2 flex items-center justify-center gap-2 text-3xl font-bold text-slate-900">
-            <Package className="w-7 h-7 text-primary" />
-            Manifiesto
-          </h1>
+          <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-primary/10">
+            <Package className="h-7 w-7 text-primary" />
+          </div>
+          <h1 className="mb-2 text-3xl font-bold text-slate-900">Manifiesto</h1>
           <p className="text-slate-600">Inicia sesión para continuar</p>
         </div>
 

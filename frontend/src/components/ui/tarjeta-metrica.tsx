@@ -14,14 +14,14 @@ const VARIANTES = {
     valorPrimero: true,
   },
   tarjeta: {
-    caja: "rounded-xl border border-slate-200 bg-white p-4 shadow-sm",
-    etiqueta: "text-xs font-medium uppercase tracking-wide text-slate-500",
+    caja: "rounded-xl border border-slate-200/80 bg-white p-4",
+    etiqueta: "text-xs font-medium uppercase tracking-wide text-slate-600",
     valor: "mt-1 text-xl font-bold text-slate-900",
     valorPrimero: false,
   },
   compacta: {
     caja: "px-4 py-3",
-    etiqueta: "text-[10px] font-semibold uppercase tracking-wider text-slate-500",
+    etiqueta: "text-[10px] font-semibold uppercase tracking-wider text-slate-600",
     valor: "text-sm font-bold text-slate-900",
     valorPrimero: false,
   },

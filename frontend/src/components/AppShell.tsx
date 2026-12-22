@@ -19,7 +19,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       ) : (
         // Vista con Sidebar para el resto de la app.
         // En móvil se apila en columna: barra superior + contenido.
-        <div className="flex min-h-screen flex-col bg-slate-50 lg:flex-row">
+        <div className="flex min-h-screen flex-col bg-background lg:flex-row">
           <Sidebar />
           <main className="min-w-0 flex-1 overflow-x-auto">{children}</main>
         </div>

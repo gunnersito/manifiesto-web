@@ -77,7 +77,7 @@ export default function SelectorManifiesto({
               >
                 {metadata?.nombre_archivo ?? "Selecciona un manifiesto"}
               </div>
-              <div className="text-[10px] text-slate-500">
+              <div className="text-[10px] text-slate-600">
                 {metadata
                   ? `${metadata.total_filas} HBLs · ${manifiestos.length} guardados`
                   : `${manifiestos.length} guardados`}
@@ -108,7 +108,7 @@ export default function SelectorManifiesto({
                 : "absolute left-0 right-0 z-50 mt-1 max-h-72 overflow-y-auto rounded-lg border border-slate-200 bg-white py-1 shadow-lg"
             }
           >
-            <div className="px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+            <div className="px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-600">
               Cambiar manifiesto
             </div>
             {manifiestosOrdenados.map((m) => {

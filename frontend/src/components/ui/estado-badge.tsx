@@ -18,10 +18,10 @@ export const ESTADOS_REPARTIDOR = ["Entregada", "Devuelto Almacén"] as const;
 
 /** Colores de cada estado: los mismos en toda la web. */
 export const COLORES_ESTADO: Record<string, string> = {
-  Pendiente: "bg-slate-100 text-slate-700 border-slate-200",
+  Pendiente: "bg-slate-500/10 text-slate-700 border-slate-500/20",
   Despachada: "bg-primary/10 text-primary border-primary/20",
-  "Devuelto Almacén": "bg-red-100 text-red-700 border-red-200",
-  Entregada: "bg-green-100 text-green-700 border-green-200",
+  "Devuelto Almacén": "bg-rose-500/10 text-rose-700 border-rose-500/20",
+  Entregada: "bg-emerald-500/10 text-emerald-700 border-emerald-500/20",
 };
 
 /**

@@ -131,7 +131,7 @@ export default function ExportarPage() {
         )}
 
         {!metadata && rol !== "" && (
-          <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-12 text-center">
+          <div className="bg-white rounded-2xl border border-slate-200/80 p-12 text-center">
             <Download className="mx-auto mb-4 h-14 w-14 text-slate-300" />
             <h2 className="text-xl font-bold text-slate-900 mb-2">
               {esAdmin ? "No hay manifiesto cargado" : "No hay manifiesto elegido"}
@@ -168,7 +168,7 @@ export default function ExportarPage() {
                 resto, todas las provincias en un Excel. */}
             {manifiestoId && esRepartidor && (
               <>
-                <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+                <div className="bg-white rounded-2xl border border-slate-200/80 p-6">
                   <div className="flex items-start gap-4">
                     <div className="w-12 h-12 bg-primary/10 rounded-lg flex items-center justify-center flex-shrink-0">
                       <Truck className="w-6 h-6 text-primary" />
@@ -201,7 +201,7 @@ export default function ExportarPage() {
                   </div>
                 </div>
 
-                <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+                <div className="bg-white rounded-2xl border border-slate-200/80 p-6">
                   <div className="flex items-start gap-4">
                     <div className="w-12 h-12 bg-primary/10 rounded-lg flex items-center justify-center flex-shrink-0">
                       <FileSpreadsheet className="w-6 h-6 text-primary" />
@@ -237,7 +237,7 @@ export default function ExportarPage() {
             )}
 
             {manifiestoId && !esRepartidor && (
-              <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+              <div className="bg-white rounded-2xl border border-slate-200/80 p-6">
                 <div className="flex items-start gap-4">
                   <div className="w-12 h-12 bg-primary/10 rounded-lg flex items-center justify-center flex-shrink-0">
                     <FileSpreadsheet className="w-6 h-6 text-primary" />
@@ -273,7 +273,7 @@ export default function ExportarPage() {
 
             {/* Bloque 2: Por provincia. El reparto no baja una provincia suelta. */}
             {!esRepartidor && (
-            <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+            <div className="bg-white rounded-2xl border border-slate-200/80 p-6">
               <div className="flex items-start gap-4 mb-6">
                 <div className="w-12 h-12 bg-green-100 rounded-lg flex items-center justify-center flex-shrink-0">
                   <MapPin className="w-6 h-6 text-green-600" />
@@ -313,7 +313,7 @@ export default function ExportarPage() {
                     <FileSpreadsheet className="w-5 h-5 text-primary flex-shrink-0" />
                     <div className="flex-1 min-w-0">
                       <div className="font-medium text-slate-900 text-sm">Manifiesto</div>
-                      <div className="text-xs text-slate-500">Excel completo</div>
+                      <div className="text-xs text-slate-600">Excel completo</div>
                     </div>
                     {exportando === "manifiesto" && <Loader2 className="w-4 h-4 animate-spin text-primary" />}
                   </button>
@@ -327,7 +327,7 @@ export default function ExportarPage() {
                     <Truck className="w-5 h-5 text-green-600 flex-shrink-0" />
                     <div className="flex-1 min-w-0">
                       <div className="font-medium text-slate-900 text-sm">Hoja de ruta</div>
-                      <div className="text-xs text-slate-500">Para el repartidor</div>
+                      <div className="text-xs text-slate-600">Para el repartidor</div>
                     </div>
                     {exportando === "ruta" && <Loader2 className="w-4 h-4 animate-spin text-green-600" />}
                   </button>
@@ -342,7 +342,7 @@ export default function ExportarPage() {
                     <MapPin className="w-5 h-5 text-purple-600 flex-shrink-0" />
                     <div className="flex-1 min-w-0">
                       <div className="font-medium text-slate-900 text-sm">Por municipios</div>
-                      <div className="text-xs text-slate-500">Una hoja por municipio</div>
+                      <div className="text-xs text-slate-600">Una hoja por municipio</div>
                     </div>
                     {exportando === "municipios" && <Loader2 className="w-4 h-4 animate-spin text-purple-600" />}
                   </button>

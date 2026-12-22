@@ -72,7 +72,7 @@ export function DialogoBase({
       {nuevaBase && (
         <div className="space-y-4">
           {nuevaBase.cabecera && (
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-600">
               Es el punto desde el que sale la ruta cuando el repartidor no
               tiene una base asignada. Busca la cabecera en el mapa o escribe
               sus coordenadas a mano.
@@ -129,7 +129,7 @@ export function DialogoBase({
                 Buscar
               </button>
             </div>
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-xs text-slate-600">
               Se busca en OpenStreetMap con la provincia del manifiesto. Elige
               el lugar correcto o escribe las coordenadas a mano.
             </p>
@@ -180,7 +180,7 @@ export function DialogoBase({
                               <span className="line-clamp-2 block text-xs font-medium text-slate-800">
                                 {lugar.etiqueta}
                               </span>
-                              <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
+                              <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-600">
                                 <span>
                                   {lugar.lat.toFixed(5)}, {lugar.lon.toFixed(5)}
                                 </span>

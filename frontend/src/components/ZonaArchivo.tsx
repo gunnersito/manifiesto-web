@@ -68,14 +68,14 @@ export function ZonaArchivo({
               ? archivo.name
               : "Arrastra tu archivo aquí o haz clic para buscar"}
           </p>
-          <p className="text-sm text-slate-500">
+          <p className="text-sm text-slate-600">
             Formatos soportados: .xlsx, .xls, .csv
           </p>
           {archivo && (
             <button
               type="button"
               onClick={quitar}
-              className="mt-1 inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 transition-colors hover:text-red-600"
+              className="mt-1 inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 transition-colors hover:text-red-600"
             >
               <X className="w-3.5 h-3.5" />
               Quitar archivo
@@ -87,7 +87,7 @@ export function ZonaArchivo({
           <FileSpreadsheet className="w-5 h-5 flex-shrink-0 text-slate-400" />
           <span
             className={`min-w-0 flex-1 truncate text-sm ${
-              archivo ? "font-medium text-slate-900" : "text-slate-500"
+              archivo ? "font-medium text-slate-900" : "text-slate-600"
             }`}
             title={archivo?.name}
           >

@@ -58,7 +58,7 @@ export default function ManifiestosPage() {
   if (loadingManifiestos) {
     return (
       <main className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 p-8">
-        <div className="max-w-5xl mx-auto text-center py-12 text-slate-500">
+        <div className="max-w-5xl mx-auto text-center py-12 text-slate-600">
           Cargando manifiestos...
         </div>
       </main>
@@ -150,7 +150,7 @@ export default function ManifiestosPage() {
                     )}
                   </div>
 
-                  <div className="flex items-center gap-4 text-xs text-slate-500 mb-3">
+                  <div className="flex items-center gap-4 text-xs text-slate-600 mb-3">
                     <span className="flex items-center gap-1">
                       <Calendar className="w-3.5 h-3.5" />
                       {new Date(m.fecha_subida).toLocaleDateString("es-ES", {
@@ -166,7 +166,7 @@ export default function ManifiestosPage() {
                       <div className="text-lg font-bold text-slate-900">
                         {m.total_filas}
                       </div>
-                      <div className="text-[10px] text-slate-500 uppercase">
+                      <div className="text-[10px] text-slate-600 uppercase">
                         HBLs
                       </div>
                     </div>
@@ -174,7 +174,7 @@ export default function ManifiestosPage() {
                       <div className="text-lg font-bold text-slate-900">
                         {m.total_paradas}
                       </div>
-                      <div className="text-[10px] text-slate-500 uppercase">
+                      <div className="text-[10px] text-slate-600 uppercase">
                         Paradas
                       </div>
                     </div>
@@ -182,7 +182,7 @@ export default function ManifiestosPage() {
                       <div className="text-lg font-bold text-slate-900">
                         {m.total_bultos}
                       </div>
-                      <div className="text-[10px] text-slate-500 uppercase">
+                      <div className="text-[10px] text-slate-600 uppercase">
                         Bultos
                       </div>
                     </div>

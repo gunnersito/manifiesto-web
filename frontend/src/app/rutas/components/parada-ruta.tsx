@@ -16,7 +16,7 @@ export function ParadaRutaItem({
   onCorregir: (parada: ParadaRuta) => void;
 }) {
   return (
-    <li className="flex gap-3 rounded-xl border border-slate-200 p-3">
+    <li className="flex gap-3 rounded-xl border border-slate-200/80 p-3">
       <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary">
         {parada.orden}
       </span>
@@ -35,7 +35,7 @@ export function ParadaRutaItem({
         <div className="truncate text-xs text-slate-600">
           Remitente: {parada.remitente || "—"}
         </div>
-        <div className="truncate text-xs text-slate-500">
+        <div className="truncate text-xs text-slate-600">
           Destinatario: {parada.destinatario || "—"}
           {parada.telefono ? ` · ${parada.telefono}` : ""}
         </div>
@@ -50,7 +50,7 @@ export function ParadaRutaItem({
           ))}
         </div>
         <div className="mt-1 flex flex-wrap items-center gap-1">
-          <span className="mr-1 whitespace-nowrap text-xs font-medium text-slate-500">
+          <span className="mr-1 whitespace-nowrap text-xs font-medium text-slate-600">
             {parada.tramo_km != null ? `${parada.tramo_km} km` : "sin ubicar"} ·{" "}
             {parada.bultos} bultos
           </span>

@@ -53,11 +53,11 @@ export function PanelEquipo({
 }) {
   return (
     <div className="space-y-6">
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+      <section className="rounded-2xl border border-slate-200/80 bg-white p-6">
         <h2 className="flex items-center gap-2 text-lg font-semibold text-slate-900">
           <Truck className="h-5 w-5 text-primary" /> Repartidores
         </h2>
-        <p className="mt-1 text-xs text-slate-500">
+        <p className="mt-1 text-xs text-slate-600">
           Se dan de alta una vez y sirven para todos los manifiestos.
         </p>
 
@@ -80,7 +80,7 @@ export function PanelEquipo({
         )}
 
         {repartidores.length === 0 ? (
-          <p className="mt-4 rounded-lg bg-slate-50 p-3 text-sm text-slate-500">
+          <p className="mt-4 rounded-lg bg-slate-50 p-3 text-sm text-slate-600">
             Todavía no hay repartidores.{" "}
             {isAdmin ? "Añade el primero arriba." : "Pide a un administrador que los cree."}
           </p>
@@ -104,7 +104,7 @@ export function PanelEquipo({
                       <div className="truncate text-sm font-medium text-slate-900">
                         {nombre}
                       </div>
-                      <div className="text-xs text-slate-500">
+                      <div className="text-xs text-slate-600">
                         {datos?.municipios.length ?? 0} municipio(s) ·{" "}
                         {datos?.paradas ?? 0} parada(s) ·{" "}
                         <span className="font-medium text-emerald-700">
@@ -144,13 +144,13 @@ export function PanelEquipo({
         )}
       </section>
 
-      <section className="rounded-2xl border border-slate-200 bg-white shadow-sm">
+      <section className="rounded-2xl border border-slate-200/80 bg-white">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 p-6 pb-4">
           <h2 className="flex items-center gap-2 text-lg font-semibold text-slate-900">
             <MapPin className="h-5 w-5 text-primary" /> Municipios
           </h2>
           <div className="flex flex-wrap items-center gap-3">
-            <span className="text-xs text-slate-500">
+            <span className="text-xs text-slate-600">
               {resumen.total_paradas} paradas · {resumen.total_bultos} bultos ·{" "}
               {usd(resumen.total_importe)} USD ({" "}
               <span className="font-medium text-emerald-700">
@@ -190,7 +190,7 @@ export function PanelEquipo({
         </div>
         <div className="max-h-[26rem] overflow-y-auto">
           <table className="w-full text-sm">
-            <thead className="sticky top-0 bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+            <thead className="sticky top-0 bg-slate-50 text-xs uppercase tracking-wide text-slate-600">
               <tr>
                 <th className="px-6 py-2 text-left font-medium">Municipio</th>
                 <th className="px-2 py-2 text-right font-medium">Paradas</th>
@@ -204,7 +204,7 @@ export function PanelEquipo({
                     <div className="font-medium text-slate-900">
                       {municipio.municipio}
                     </div>
-                    <div className="text-xs text-slate-500">
+                    <div className="text-xs text-slate-600">
                       {municipio.ubicadas}/{municipio.paradas} con coordenadas
                     </div>
                   </td>

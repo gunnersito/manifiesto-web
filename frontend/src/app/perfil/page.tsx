@@ -60,14 +60,14 @@ export default function PerfilPage() {
         <ArrowLeft className="w-4 h-4" /> Volver al inicio
       </Link>
 
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-8">
+      <div className="bg-white rounded-2xl border border-slate-200/80 p-8">
         <div className="flex items-center gap-3 mb-6 border-b border-slate-100 pb-4">
           <div className="bg-primary/10 p-3 rounded-full">
             <KeyRound className="w-6 h-6 text-primary" />
           </div>
           <div>
             <h1 className="text-2xl font-bold text-slate-900">Mi Perfil</h1>
-            <p className="text-slate-500 text-sm">Hola, <b className="text-slate-700">{username}</b>. Cambia tu contraseña aquí.</p>
+            <p className="text-slate-600 text-sm">Hola, <b className="text-slate-700">{username}</b>. Cambia tu contraseña aquí.</p>
           </div>
         </div>
 

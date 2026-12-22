@@ -44,7 +44,7 @@ export default function DashboardPage() {
     return (
       <main className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 p-8">
         <div className="max-w-3xl mx-auto space-y-6">
-          <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-12 text-center">
+          <div className="bg-white rounded-2xl border border-slate-200/80 p-12 text-center">
             <BarChart3 className="mx-auto mb-4 h-14 w-14 text-slate-300" />
             <h1 className="text-2xl font-bold text-slate-900 mb-2">
               No hay manifiesto cargado
@@ -93,7 +93,7 @@ export default function DashboardPage() {
               Resumen visual del manifiesto completo
             </p>
           </div>
-          <div className="flex items-center gap-2 text-sm text-slate-500">
+          <div className="flex items-center gap-2 text-sm text-slate-600">
             <div className="w-2 h-2 rounded-full bg-primary"></div>
             <span>{metadata.nombre_archivo}</span>
           </div>
@@ -108,14 +108,14 @@ export default function DashboardPage() {
         </div>
 
         {/* Gráfico 1: Paradas */}
-        <details className="group bg-white rounded-2xl shadow-sm border border-slate-200" open>
+        <details className="group bg-white rounded-2xl border border-slate-200/80" open>
           <summary className="list-none cursor-pointer p-6 flex items-center gap-2 select-none">
             <ChevronDown className="w-5 h-5 text-slate-700 transition-transform group-open:rotate-180" />
-            <MapPin className="w-5 h-5 text-slate-500" />
+            <MapPin className="w-5 h-5 text-slate-600" />
             <span className="text-lg font-semibold text-slate-900">
               Paradas por provincia
             </span>
-            <span className="text-xs text-slate-500 ml-2">
+            <span className="text-xs text-slate-600 ml-2">
               ({provinciasPorParadas.length} provincias)
             </span>
           </summary>
@@ -147,14 +147,14 @@ export default function DashboardPage() {
         </details>
 
         {/* Gráfico 2: Bultos */}
-        <details className="group bg-white rounded-2xl shadow-sm border border-slate-200" open>
+        <details className="group bg-white rounded-2xl border border-slate-200/80" open>
           <summary className="list-none cursor-pointer p-6 flex items-center gap-2 select-none">
             <ChevronDown className="w-5 h-5 text-slate-700 transition-transform group-open:rotate-180" />
-            <Package className="w-5 h-5 text-slate-500" />
+            <Package className="w-5 h-5 text-slate-600" />
             <span className="text-lg font-semibold text-slate-900">
               Bultos por provincia
             </span>
-            <span className="text-xs text-slate-500 ml-2">
+            <span className="text-xs text-slate-600 ml-2">
               ({provinciasPorBultos.length} provincias)
             </span>
           </summary>
@@ -186,14 +186,14 @@ export default function DashboardPage() {
         </details>
 
         {/* Gráfico 3: HBLs */}
-        <details className="group bg-white rounded-2xl shadow-sm border border-slate-200" open>
+        <details className="group bg-white rounded-2xl border border-slate-200/80" open>
           <summary className="list-none cursor-pointer p-6 flex items-center gap-2 select-none">
             <ChevronDown className="w-5 h-5 text-slate-700 transition-transform group-open:rotate-180" />
-            <Boxes className="w-5 h-5 text-slate-500" />
+            <Boxes className="w-5 h-5 text-slate-600" />
             <span className="text-lg font-semibold text-slate-900">
               HBLs por provincia
             </span>
-            <span className="text-xs text-slate-500 ml-2">
+            <span className="text-xs text-slate-600 ml-2">
               ({provinciasPorHBLs.length} provincias)
             </span>
           </summary>
@@ -225,10 +225,10 @@ export default function DashboardPage() {
         </details>
 
         {/* Tabla resumen */}
-        <details className="group bg-white rounded-2xl shadow-sm border border-slate-200" open>
+        <details className="group bg-white rounded-2xl border border-slate-200/80" open>
           <summary className="list-none cursor-pointer p-6 flex items-center gap-2 select-none">
             <ChevronDown className="w-5 h-5 text-slate-700 transition-transform group-open:rotate-180" />
-            <Table className="w-5 h-5 text-slate-500" />
+            <Table className="w-5 h-5 text-slate-600" />
             <span className="text-lg font-semibold text-slate-900">
               Resumen por provincia
             </span>

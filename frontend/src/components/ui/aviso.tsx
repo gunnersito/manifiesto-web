@@ -15,7 +15,7 @@ export function Aviso({
   const Icono = tono === "error" ? AlertCircle : Info;
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center shadow-sm">
+    <div className="rounded-2xl border border-slate-200/80 bg-white p-10 text-center">
       <Icono
         className={`mx-auto mb-3 h-8 w-8 ${
           tono === "error" ? "text-red-500" : "text-slate-400"

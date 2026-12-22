@@ -132,7 +132,7 @@ export default function Sidebar() {
   return (
     <TooltipProvider delay={200}>
       {/* Barra superior: solo en móvil */}
-      <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-slate-200 bg-white px-3 lg:hidden">
+      <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-slate-200 bg-sidebar px-3 lg:hidden">
         <button
           onClick={() => setAbierto(true)}
           className="flex h-10 w-10 items-center justify-center rounded-lg text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900"
@@ -146,7 +146,7 @@ export default function Sidebar() {
           <Package className="w-5 h-5 text-primary" />
           <span className="font-semibold text-slate-900">Manifiesto</span>
         </Link>
-        <span className="ml-auto truncate text-xs font-medium text-slate-500">
+        <span className="ml-auto truncate text-xs font-medium text-slate-600">
           {itemActivo?.label ?? ""}
         </span>
       </header>
@@ -162,7 +162,7 @@ export default function Sidebar() {
 
       <aside
         id="sidebar-principal"
-        className={`fixed inset-y-0 left-0 z-50 flex h-screen w-72 flex-col border-r border-slate-200 bg-white transition-[width,transform] duration-300 lg:sticky lg:top-0 lg:z-auto lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 flex h-screen w-72 flex-col border-r border-slate-200 bg-sidebar transition-[width,transform] duration-300 lg:sticky lg:top-0 lg:z-auto lg:translate-x-0 ${
           abierto ? "translate-x-0" : "-translate-x-full"
         } ${collapsed ? "lg:w-16" : "lg:w-64"}`}
       >
@@ -185,7 +185,7 @@ export default function Sidebar() {
 
           <button
             onClick={toggleCollapsed}
-            className="w-9 h-9 hidden lg:flex items-center justify-center rounded-md hover:bg-slate-100 text-slate-500 hover:text-slate-700 transition-colors flex-shrink-0"
+            className="w-9 h-9 hidden lg:flex items-center justify-center rounded-md hover:bg-slate-100 text-slate-600 hover:text-slate-700 transition-colors flex-shrink-0"
             aria-label={collapsed ? "Expandir menú" : "Colapsar menú"}
           >
             {collapsed ? (
@@ -197,7 +197,7 @@ export default function Sidebar() {
 
           <button
             onClick={() => setAbierto(false)}
-            className="w-9 h-9 flex lg:hidden items-center justify-center rounded-md hover:bg-slate-100 text-slate-500 hover:text-slate-700 transition-colors flex-shrink-0"
+            className="w-9 h-9 flex lg:hidden items-center justify-center rounded-md hover:bg-slate-100 text-slate-600 hover:text-slate-700 transition-colors flex-shrink-0"
             aria-label="Cerrar menú"
           >
             <X className="w-5 h-5" />
@@ -226,7 +226,7 @@ export default function Sidebar() {
                 {/* En móvil el grupo siempre se rotula; colapsado en escritorio
                     se sustituye por un separador. */}
                 <div
-                  className={`px-4 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wider text-slate-500 ${
+                  className={`px-4 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wider text-slate-600 ${
                     collapsed ? "lg:hidden" : ""
                   }`}
                 >
@@ -290,7 +290,7 @@ export default function Sidebar() {
           >
             <Link
               href="/perfil"
-              className={`text-xs text-slate-500 hover:text-primary truncate max-w-[100px] transition-colors ${
+              className={`text-xs text-slate-600 hover:text-primary truncate max-w-[100px] transition-colors ${
                 collapsed ? "lg:hidden" : ""
               }`}
               title="Ir a mi perfil"

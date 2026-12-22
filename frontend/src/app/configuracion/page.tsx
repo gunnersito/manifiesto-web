@@ -300,7 +300,7 @@ export default function ConfiguracionPage() {
     <div className="w-full space-y-6 py-8 px-4">
       <div>
         <h1 className="text-3xl font-bold text-slate-900">Configuración</h1>
-        <p className="text-slate-500 mt-1">Gestiona las tarifas y los accesos del sistema</p>
+        <p className="text-slate-600 mt-1">Gestiona las tarifas y los accesos del sistema</p>
       </div>
 
       {/* Pestañas */}
@@ -321,7 +321,7 @@ export default function ConfiguracionPage() {
               className={`-mb-px flex items-center gap-2 border-b-2 px-4 py-3 text-sm font-medium transition-colors ${
                 activa
                   ? "border-primary text-primary"
-                  : "border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-700"
+                  : "border-transparent text-slate-600 hover:border-slate-300 hover:text-slate-700"
               }`}
             >
               <Icono className="w-4 h-4" />
@@ -334,7 +334,7 @@ export default function ConfiguracionPage() {
       {pestana === "tarifas" && (
         <form
           onSubmit={handleGuardarTarifas}
-          className="flex max-h-[calc(100dvh-17rem)] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
+          className="flex max-h-[calc(100dvh-17rem)] flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white"
         >
           <div className="flex-1 space-y-6 overflow-y-auto p-6">
             <div>
@@ -342,7 +342,7 @@ export default function ConfiguracionPage() {
                 <DollarSign className="w-5 h-5 text-primary" />
                 Tarifas por parada
               </h2>
-              <p className="mt-1 text-sm text-slate-500">
+              <p className="mt-1 text-sm text-slate-600">
                 Lo que se paga por cada parada. Al repartidor solo se le cuentan
                 las paradas entregadas.
               </p>
@@ -383,7 +383,7 @@ export default function ConfiguracionPage() {
               <h3 className="text-sm font-semibold text-slate-700">
                 Cabecera de cada provincia
               </h3>
-              <p className="mb-3 mt-1 text-xs text-slate-500">
+              <p className="mb-3 mt-1 text-xs text-slate-600">
                 Las paradas en ese municipio se cobran con el precio de cabecera
                 provincial. Si dejas una provincia en blanco, no tiene cabecera
                 y todas sus paradas se cobran al precio de cabecera, como en La
@@ -418,7 +418,7 @@ export default function ConfiguracionPage() {
           {/* La lista de provincias se desplaza dentro de la tarjeta: el botón
               queda siempre a la vista, sin depender del desplazamiento de la página. */}
           <div className="flex shrink-0 items-center gap-3 border-t border-slate-200 bg-white px-6 py-3">
-            <p className="hidden text-xs text-slate-500 sm:block">
+            <p className="hidden text-xs text-slate-600 sm:block">
               Los cambios se aplican a los próximos cálculos y exportaciones.
             </p>
             <Button
@@ -439,14 +439,14 @@ export default function ConfiguracionPage() {
       )}
 
       {pestana === "usuarios" && (
-        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white">
           <div className="flex flex-col gap-3 border-b border-slate-200 p-6 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 className="flex items-center gap-2 text-xl font-semibold text-slate-900">
                 <Users className="w-5 h-5 text-slate-600" />
                 Usuarios registrados
               </h2>
-              <p className="mt-1 text-sm text-slate-500">
+              <p className="mt-1 text-sm text-slate-600">
                 {usuarios.length === 1
                   ? "1 cuenta con acceso"
                   : `${usuarios.length} cuentas con acceso`}
@@ -531,7 +531,7 @@ export default function ConfiguracionPage() {
                     </tr>
                   ))}
                   {usuarios.length === 0 && (
-                    <tr><td colSpan={4} className="px-6 py-8 text-center text-slate-500">No hay usuarios registrados.</td></tr>
+                    <tr><td colSpan={4} className="px-6 py-8 text-center text-slate-600">No hay usuarios registrados.</td></tr>
                   )}
                 </tbody>
               </table>

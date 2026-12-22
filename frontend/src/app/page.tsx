@@ -90,7 +90,7 @@ export default function Home() {
         </div>
 
         {/* Tarjeta de Subida Normal */}
-        <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-8">
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-8">
           <form onSubmit={handleSubir} className="space-y-6">
             <ZonaArchivo
               id="archivo-manifiesto"

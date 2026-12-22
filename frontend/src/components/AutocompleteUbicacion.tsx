@@ -71,7 +71,7 @@ export default function AutocompleteUbicacion({
           abierto ? "border-ring" : "border-slate-300 hover:border-slate-400"
         }`}
       >
-        <div className="flex items-center gap-2 text-slate-500 overflow-hidden">
+        <div className="flex items-center gap-2 text-slate-600 overflow-hidden">
           <MapPin className="w-4 h-4 flex-shrink-0" />
           <span className={`truncate ${values.length > 0 ? "text-slate-900 font-medium" : ""}`}>
             {textoMostrar}
@@ -147,7 +147,7 @@ export default function AutocompleteUbicacion({
                           </span>
                         </div>
                       </div>
-                      <span className="text-xs text-slate-500 block truncate pl-6">
+                      <span className="text-xs text-slate-600 block truncate pl-6">
                         {esProvincia ? "Provincia" : "Municipio"}
                       </span>
                     </div>
@@ -167,7 +167,7 @@ export default function AutocompleteUbicacion({
               <button
                 type="button"
                 onClick={() => onChange([])}
-                className="text-xs text-slate-500 hover:text-slate-800"
+                className="text-xs text-slate-600 hover:text-slate-800"
               >
                 Limpiar selección
               </button>

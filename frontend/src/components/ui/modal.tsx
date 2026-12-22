@@ -145,7 +145,7 @@ export function Modal({ isOpen, onClose, title, description, icon, children }: M
                             {title}
                         </h3>
                         {description && (
-                            <p className="mt-0.5 text-sm text-slate-500">{description}</p>
+                            <p className="mt-0.5 text-sm text-slate-600">{description}</p>
                         )}
                     </div>
                     <button

@@ -770,7 +770,7 @@ export default function RutasPage() {
     return (
       <main className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 p-8">
         <div className="w-full">
-          <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center shadow-sm">
+          <div className="rounded-2xl border border-slate-200/80 bg-white p-12 text-center">
             <Truck className="mx-auto h-12 w-12 text-slate-300" />
             <h1 className="mt-4 text-xl font-bold text-slate-900">
               Aún no hay manifiesto
@@ -839,7 +839,7 @@ export default function RutasPage() {
         </div>
 
         {cargando && !resumen && (
-          <div className="flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white py-12 text-slate-500">
+          <div className="flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white py-12 text-slate-600">
             <Loader2 className="h-5 w-5 animate-spin" /> Calculando paradas...
           </div>
         )}

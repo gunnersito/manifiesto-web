@@ -83,14 +83,14 @@ export function PanelRuta({
   const pendientesGeocodificar = resumen.pendientes_geocodificar ?? 0;
 
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white shadow-sm">
+    <section className="rounded-2xl border border-slate-200/80 bg-white">
       <div className="border-b border-slate-200 p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="text-lg font-semibold text-slate-900">
               {repartidorSel ? `Ruta de ${repartidorSel}` : "Ruta del repartidor"}
             </h2>
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-xs text-slate-600">
               {ruta?.origen?.tipo === "base"
                 ? `Arranca en la base de salida ${
                     ruta.origen.etiqueta
@@ -225,7 +225,7 @@ export function PanelRuta({
         )}
 
         {progreso && geocodificando && (
-          <p className="mt-2 text-xs text-slate-500">
+          <p className="mt-2 text-xs text-slate-600">
             {progreso.procesadas} consultadas en la última tanda ·{" "}
             {progreso.pendientes} pendientes
           </p>
@@ -280,19 +280,19 @@ export function PanelRuta({
 
       <div className="p-6">
         {cargandoRuta && (
-          <div className="flex items-center gap-2 py-8 text-sm text-slate-500">
+          <div className="flex items-center gap-2 py-8 text-sm text-slate-600">
             <Loader2 className="h-4 w-4 animate-spin" /> Calculando la ruta...
           </div>
         )}
 
         {!cargandoRuta && !repartidorSel && (
-          <div className="rounded-xl bg-slate-50 p-6 text-center text-sm text-slate-500">
+          <div className="rounded-xl bg-slate-50 p-6 text-center text-sm text-slate-600">
             Asigna municipios a un repartidor para ver su ruta.
           </div>
         )}
 
         {!cargandoRuta && repartidorSel && ruta && ruta.paradas.length === 0 && (
-          <div className="rounded-xl bg-slate-50 p-6 text-center text-sm text-slate-500">
+          <div className="rounded-xl bg-slate-50 p-6 text-center text-sm text-slate-600">
             {ruta.mensaje ?? "Este repartidor no tiene paradas pendientes en la provincia."}
           </div>
         )}
@@ -322,7 +322,7 @@ export function PanelRuta({
               )}
             </div>
             {busquedaRuta.trim() && (
-              <span className="text-xs text-slate-500">
+              <span className="text-xs text-slate-600">
                 {paradasFiltradas.length} de {ruta.paradas.length} paradas
               </span>
             )}
@@ -330,7 +330,7 @@ export function PanelRuta({
         )}
 
         {!cargandoRuta && ruta && ruta.paradas.length > 0 && paradasFiltradas.length === 0 && (
-          <div className="rounded-xl bg-slate-50 p-6 text-center text-sm text-slate-500">
+          <div className="rounded-xl bg-slate-50 p-6 text-center text-sm text-slate-600">
             Ninguna parada coincide con «{busquedaRuta.trim()}».{" "}
             <button
               type="button"

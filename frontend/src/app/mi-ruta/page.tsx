@@ -462,7 +462,7 @@ export default function MiRutaPage() {
       </div>
 
       {cargando ? (
-        <div className="flex items-center justify-center rounded-2xl border border-slate-200 bg-white p-12 text-slate-500">
+        <div className="flex items-center justify-center rounded-2xl border border-slate-200 bg-white p-12 text-slate-600">
           <Loader2 className="mr-2 h-5 w-5 animate-spin" /> Cargando tu ruta…
         </div>
       ) : error ? (
@@ -645,7 +645,7 @@ function ResultadosBusqueda({
 }) {
   if (cargando && total === 0) {
     return (
-      <div className="flex items-center justify-center rounded-2xl border border-slate-200 bg-white p-10 text-sm text-slate-500">
+      <div className="flex items-center justify-center rounded-2xl border border-slate-200 bg-white p-10 text-sm text-slate-600">
         <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Buscando en tus
         provincias…
       </div>
@@ -654,7 +654,7 @@ function ResultadosBusqueda({
 
   if (total === 0) {
     return (
-      <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
+      <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-600">
         Ninguna parada coincide con «{termino}».{" "}
         <button
           type="button"
@@ -676,14 +676,14 @@ function ResultadosBusqueda({
       {coincidencias.map((grupo) => (
         <section
           key={grupo.provincia}
-          className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
+          className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white"
         >
           <div className="flex flex-wrap items-center gap-3 border-b border-slate-100 p-4">
             <MapPin className="h-5 w-5 flex-shrink-0 text-primary" />
             <h2 className="min-w-0 flex-1 text-base font-semibold text-slate-900">
               {grupo.provincia}
             </h2>
-            <span className="text-xs text-slate-500">
+            <span className="text-xs text-slate-600">
               {grupo.paradas.length} de {grupo.total} parada
               {grupo.total === 1 ? "" : "s"}
             </span>
@@ -713,7 +713,7 @@ function ListaParadas({
   return (
     <ol className="space-y-2">
       {paradas.map((parada) => (
-        <li key={parada.clave} className="rounded-xl border border-slate-200 p-3">
+        <li key={parada.clave} className="rounded-xl border border-slate-200/80 p-3">
           <div className="flex items-start gap-3">
             <span className="mt-0.5 flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary">
               {parada.orden}
@@ -732,7 +732,7 @@ function ListaParadas({
               <div className="truncate text-xs text-slate-600">
                 Remitente: {parada.remitente || "—"}
               </div>
-              <div className="truncate text-xs text-slate-500">
+              <div className="truncate text-xs text-slate-600">
                 Destinatario: {parada.destinatario || "—"}
                 {parada.telefono ? ` · ${parada.telefono}` : ""}
               </div>
@@ -803,14 +803,14 @@ function ProvinciaCard({
   ];
 
   return (
-    <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+    <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white">
       <div className="flex flex-wrap items-start gap-3 border-b border-slate-100 p-5">
         <MapPin className="mt-0.5 h-5 w-5 flex-shrink-0 text-primary" />
         <div className="min-w-0 flex-1">
           <h2 className="text-lg font-semibold text-slate-900">
             {provincia.provincia}
           </h2>
-          <p className="text-sm text-slate-500">
+          <p className="text-sm text-slate-600">
             {provincia.municipios.join(" · ")}
           </p>
         </div>
@@ -872,17 +872,17 @@ function ProvinciaCard({
       {abierta && (
         <div className="p-4">
           {cargandoDetalle ? (
-            <div className="flex items-center justify-center py-8 text-sm text-slate-500">
+            <div className="flex items-center justify-center py-8 text-sm text-slate-600">
               <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Calculando el
               orden de visita…
             </div>
           ) : !detalle || detalle.paradas.length === 0 ? (
-            <p className="py-6 text-center text-sm text-slate-500">
+            <p className="py-6 text-center text-sm text-slate-600">
               No hay paradas para esta provincia en este manifiesto.
             </p>
           ) : (
             <>
-              <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
+              <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
                 {detalle.origen?.etiqueta && (
                   <span>
                     {detalle.origen.tipo === "primera_parada"

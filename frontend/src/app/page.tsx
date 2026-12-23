@@ -24,6 +24,12 @@ export default function Home() {
   const [modalAbierto, setModalAbierto] = useState(false);
   const [modalContenido, setModalContenido] = useState({ titulo: "", mensaje: "", tipo: "exito" });
 
+  // Aviso de asignación automática tras subir un manifiesto.
+  const [avisoAsignacion, setAvisoAsignacion] = useState<{
+    asignados: number;
+    sinAsignar: { provincia: string; municipio: string }[];
+  } | null>(null);
+
   // 👇 EL GUARDIÁN DEFINITIVO 👇
   useEffect(() => {
     const sesion = Cookies.get("sesion");
@@ -49,9 +55,16 @@ export default function Home() {
     if (!archivo) return;
 
     setSubiendo(true);
+    setAvisoAsignacion(null);
 
     try {
-      await subirManifiesto(archivo);
+      const resultado = await subirManifiesto(archivo);
+      if (resultado.status === "success") {
+        setAvisoAsignacion({
+          asignados: resultado.asignaciones_copiadas ?? 0,
+          sinAsignar: resultado.municipios_sin_asignar ?? [],
+        });
+      }
 
       setModalContenido({
         titulo: "¡Manifiesto subido!",
@@ -63,6 +76,7 @@ export default function Home() {
       if (recargarLista) recargarLista();
 
     } catch (err: any) {
+      setAvisoAsignacion(null);
       setModalContenido({
         titulo: "Error al subir",
         mensaje: err.response?.data?.detail || err.message || "No se pudo procesar el archivo.",
@@ -129,6 +143,34 @@ export default function Home() {
               <AlertCircle className="w-12 h-12 text-red-500" />
           )}
           <p className="text-slate-600">{modalContenido.mensaje}</p>
+          {modalContenido.tipo === "exito" && avisoAsignacion && (
+            <div className="w-full rounded-xl border border-slate-200/80 bg-slate-50 p-4 text-left text-sm">
+              <p className="font-medium text-slate-900">
+                {avisoAsignacion.asignados === 1
+                  ? "Se asignó solo 1 municipio con el repartidor del manifiesto anterior."
+                  : `Se asignaron solos ${avisoAsignacion.asignados} municipios con el repartidor del manifiesto anterior.`}
+              </p>
+              {avisoAsignacion.sinAsignar.length === 0 ? (
+                <p className="mt-2 text-slate-600">
+                  No quedó ningún municipio sin asignar.
+                </p>
+              ) : (
+                <>
+                  <p className="mt-2 text-slate-600">
+                    Quedaron sin asignar ({avisoAsignacion.sinAsignar.length}):
+                  </p>
+                  <ul className="mt-1 max-h-40 space-y-1 overflow-y-auto text-slate-700">
+                    {avisoAsignacion.sinAsignar.map((m) => (
+                      <li key={`${m.provincia}-${m.municipio}`}>
+                        {m.municipio}{" "}
+                        <span className="text-slate-500">({m.provincia})</span>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </div>
+          )}
           <button
               onClick={() => {
                 setModalAbierto(false);

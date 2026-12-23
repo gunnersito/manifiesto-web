@@ -43,6 +43,7 @@ from app.services.excel_exporter import (
 from app.core.database import (
     guardar_manifiesto,
     copiar_asignaciones_anteriores,
+    municipios_sin_asignar,
     listar_manifiestos,
     obtener_manifiesto,
     obtener_hbls,
@@ -433,12 +434,14 @@ async def guardar_endpoint(
     # manifiesto ya guardado: el admin puede repartir a mano en Rutas.
     try:
         copiadas = copiar_asignaciones_anteriores(manifiesto_id)
+        sin_asignar = municipios_sin_asignar(manifiesto_id)
     except Exception:
         logger.exception(
             "No se pudieron copiar las asignaciones al manifiesto %s",
             manifiesto_id,
         )
         copiadas = 0
+        sin_asignar = []
 
     return {
         "status": "success",
@@ -446,6 +449,7 @@ async def guardar_endpoint(
         "total_filas": len(df),
         "provincias": resumen,
         "asignaciones_copiadas": copiadas,
+        "municipios_sin_asignar": sin_asignar,
     }
 
 @router.get("/lista")
@@ -523,6 +527,36 @@ async def eliminar_endpoint(manifiesto_id: int):
         logger.warning("No se pudo borrar el archivo de Supabase: %s", e)
 
     return {"status": "success", "deleted_id": manifiesto_id}
+
+
+@router.post(
+    "/{manifiesto_id}/copiar-asignaciones",
+    dependencies=[Depends(verificar_admin)],
+)
+async def copiar_asignaciones_endpoint(manifiesto_id: int):
+    """Reaplica la copia de asignaciones del manifiesto anterior a uno ya cargado.
+
+    No toca los municipios que ya tienen repartidor. Devuelve cuántos se
+    asignaron y cuáles siguen sin asignar.
+    """
+    if not obtener_manifiesto(manifiesto_id):
+        raise HTTPException(status_code=404, detail="Manifiesto no encontrado")
+    try:
+        copiadas = copiar_asignaciones_anteriores(manifiesto_id)
+        sin_asignar = municipios_sin_asignar(manifiesto_id)
+    except Exception as error:
+        logger.exception(
+            "No se pudieron copiar las asignaciones al manifiesto %s",
+            manifiesto_id,
+        )
+        raise HTTPException(
+            status_code=500,
+            detail="No se pudieron copiar las asignaciones del manifiesto anterior",
+        ) from error
+    return {
+        "asignaciones_copiadas": copiadas,
+        "municipios_sin_asignar": sin_asignar,
+    }
 
 # ============================================================
 # PROVINCIA POR ID

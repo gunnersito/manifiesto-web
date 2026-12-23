@@ -7,7 +7,7 @@ export async function subirManifiesto(
     file: File,
     hoja?: string,
     umbral: number = 0.9
-): Promise<any> { 
+): Promise<GuardarManifiestoResponse> { 
   const formData = new FormData();
   formData.append("file", file);
   if (hoja) formData.append("hoja", hoja);
@@ -106,6 +106,23 @@ export interface GuardarManifiestoResponse {
   mensaje?: string;
   /** Municipios que heredaron el repartidor del manifiesto anterior. */
   asignaciones_copiadas?: number;
+  /** Municipios del manifiesto que se quedaron sin repartidor. */
+  municipios_sin_asignar?: MunicipioSinAsignar[];
+}
+
+export type MunicipioSinAsignar = { provincia: string; municipio: string };
+
+// Reaplica la copia de asignaciones del manifiesto anterior a uno ya cargado.
+export async function copiarAsignacionesAnteriores(
+  manifiestoId: number
+): Promise<{
+  asignaciones_copiadas: number;
+  municipios_sin_asignar: MunicipioSinAsignar[];
+}> {
+  const response = await api.post(
+    `/manifiestos/${manifiestoId}/copiar-asignaciones`
+  );
+  return response.data;
 }
 
 export async function guardarManifiesto(

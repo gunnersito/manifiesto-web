@@ -33,6 +33,7 @@ from app.core.database import (  # noqa: E402
     copiar_asignaciones_anteriores,
     get_db_connection,
     hay_hbls_sin_datos_extra,
+    municipios_sin_asignar,
     obtener_estados_por_hbls,
 )
 from app.api.routes import manifiestos as rutas_manifiestos  # noqa: E402
@@ -626,7 +627,7 @@ def test_editar_repartidor_conserva_municipios_y_cuenta(cliente):
             cliente.delete(f"/api/rutas/repartidores/{nombre}")
 
 
-def test_un_manifiesto_nuevo_copia_las_asignaciones_del_anterior():
+def test_un_manifiesto_nuevo_copia_las_asignaciones_del_anterior(cliente):
     """Al cargar un manifiesto, cada municipio hereda su repartidor anterior."""
     hashes = ["prueba-copiar-viejo-1", "prueba-copiar-viejo-2", "prueba-copiar-nuevo"]
     repartidores = ["PRUEBA-COPIAR-ANA", "PRUEBA-COPIAR-LUIS"]
@@ -703,8 +704,12 @@ def test_un_manifiesto_nuevo_copia_las_asignaciones_del_anterior():
         _manifiesto(
             hashes[0],
             "2026-01-01 10:00:00",
-            [("PROV-A", "M1"), ("PROV-A", "M2")],
-            [("PROV-A", "M1", repartidores[0]), ("PROV-A", "M2", repartidores[0])],
+            [("PROV-A", "M1"), ("PROV-A", "M2"), ("PROV-A", "JAGÜEY GRANDE")],
+            [
+                ("PROV-A", "M1", repartidores[0]),
+                ("PROV-A", "M2", repartidores[0]),
+                ("PROV-A", "JAGÜEY GRANDE", repartidores[0]),
+            ],
         )
         _manifiesto(
             hashes[1],
@@ -719,12 +724,13 @@ def test_un_manifiesto_nuevo_copia_las_asignaciones_del_anterior():
                 ("PROV-A", "M1"),
                 ("PROV-A", "M2"),
                 ("PROV-A", "M3"),
+                ("PROV-A", "jaguey grande"),
                 ("PROV-B", "M1"),
             ],
             [],
         )
 
-        assert copiar_asignaciones_anteriores(nuevo) == 2
+        assert copiar_asignaciones_anteriores(nuevo) == 3
 
         conn = get_db_connection()
         try:
@@ -743,13 +749,32 @@ def test_un_manifiesto_nuevo_copia_las_asignaciones_del_anterior():
 
         # M1 toma la última asignación (LUIS), M2 la de su último manifiesto
         # (ANA), y los nuevos o de otra provincia quedan sin asignar.
+        # El municipio escrito distinto (sin tilde y en minúscula) también se
+        # reconoce y se guarda con el nombre del manifiesto nuevo.
         assert asignadas == {
             ("PROV-A", "M1"): repartidores[1],
             ("PROV-A", "M2"): repartidores[0],
+            ("PROV-A", "jaguey grande"): repartidores[0],
         }
+
+        # Los municipios nuevos y los de otra provincia salen como sin asignar.
+        assert municipios_sin_asignar(nuevo) == [
+            {"provincia": "PROV-A", "municipio": "M3"},
+            {"provincia": "PROV-B", "municipio": "M1"},
+        ]
 
         # Repetir la copia no cambia nada ni duplica filas.
         assert copiar_asignaciones_anteriores(nuevo) == 0
+
+        # El admin puede reaplicar la copia a un manifiesto ya cargado.
+        _login(cliente, *ADMIN)
+        respuesta = cliente.post(f"/api/manifiestos/{nuevo}/copiar-asignaciones")
+        assert respuesta.status_code == 200
+        assert respuesta.json()["asignaciones_copiadas"] == 0
+        assert respuesta.json()["municipios_sin_asignar"] == [
+            {"provincia": "PROV-A", "municipio": "M3"},
+            {"provincia": "PROV-B", "municipio": "M1"},
+        ]
     finally:
         _borrar()
 

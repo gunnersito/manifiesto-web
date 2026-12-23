@@ -1110,44 +1110,78 @@ def copiar_asignaciones_anteriores(manifiesto_id: int) -> int:
     Asigna a cada municipio del manifiesto el repartidor que tenía antes.
 
     Busca la asignación más reciente de cada provincia y municipio en los
-    demás manifiestos. Los municipios que nunca se asignaron se quedan sin
-    asignar. Devuelve cuántos municipios se asignaron.
+    demás manifiestos. La comparación ignora mayúsculas, acentos y espacios en
+    los extremos, porque el Excel de origen no siempre escribe igual provincia
+    y municipio. Los municipios que nunca se asignaron se quedan sin asignar.
+    Devuelve cuántos municipios se asignaron.
     """
+    # Normaliza provincia y municipio para comparar sin depender de cómo los
+    # escriba cada Excel. Se guarda el nombre del manifiesto nuevo (h).
+    def _normaliza(campo: str, alias: str) -> str:
+        return (
+            f"translate(lower(btrim({alias}.{campo})), "
+            "'áàäâéèëêíìïîóòöôúùüûñç', 'aaaaeeeeiiiioooouuuunc')"
+        )
+
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                f"""
+                INSERT INTO asignaciones_repartidor
+                    (manifiesto_id, provincia, municipio, repartidor)
+                SELECT %s, h.provincia, h.municipio, ultima.repartidor
+                FROM (
+                    SELECT DISTINCT provincia, municipio
+                    FROM hbls
+                    WHERE manifiesto_id = %s
+                ) h
+                JOIN LATERAL (
+                    SELECT a.repartidor
+                    FROM asignaciones_repartidor a
+                    JOIN manifiestos m ON m.id = a.manifiesto_id
+                    JOIN repartidores r ON r.nombre = a.repartidor
+                    WHERE a.manifiesto_id <> %s
+                      AND {_normaliza('provincia', 'a')} = {_normaliza('provincia', 'h')}
+                      AND {_normaliza('municipio', 'a')} = {_normaliza('municipio', 'h')}
+                    ORDER BY m.fecha_subida DESC, m.id DESC, a.id DESC
+                    LIMIT 1
+                ) ultima ON TRUE
+                ON CONFLICT (manifiesto_id, provincia, municipio) DO NOTHING
+                """,
+                (manifiesto_id, manifiesto_id, manifiesto_id),
+            )
+            copiadas = cursor.rowcount
+        conn.commit()
+        return copiadas
+    finally:
+        conn.close()
+
+
+def municipios_sin_asignar(manifiesto_id: int) -> list[dict]:
+    """Municipios del manifiesto que no tienen repartidor asignado."""
     conn = get_db_connection()
     try:
         with conn.cursor() as cursor:
             cursor.execute(
                 """
-                INSERT INTO asignaciones_repartidor
-                    (manifiesto_id, provincia, municipio, repartidor)
-                SELECT %s, a.provincia, a.municipio, a.repartidor
-                FROM asignaciones_repartidor a
-                JOIN manifiestos m ON m.id = a.manifiesto_id
-                JOIN repartidores r ON r.nombre = a.repartidor
-                WHERE a.manifiesto_id <> %s
-                  AND EXISTS (
-                      SELECT 1 FROM hbls h
-                      WHERE h.manifiesto_id = %s
-                        AND h.provincia = a.provincia
-                        AND h.municipio = a.municipio
+                SELECT DISTINCT h.provincia, h.municipio
+                FROM hbls h
+                WHERE h.manifiesto_id = %s
+                  AND NOT EXISTS (
+                      SELECT 1 FROM asignaciones_repartidor a
+                      WHERE a.manifiesto_id = h.manifiesto_id
+                        AND a.provincia = h.provincia
+                        AND a.municipio = h.municipio
                   )
-                  AND a.id = (
-                      SELECT a2.id
-                      FROM asignaciones_repartidor a2
-                      JOIN manifiestos m2 ON m2.id = a2.manifiesto_id
-                      WHERE a2.provincia = a.provincia
-                        AND a2.municipio = a.municipio
-                        AND a2.manifiesto_id <> %s
-                      ORDER BY m2.fecha_subida DESC, m2.id DESC, a2.id DESC
-                      LIMIT 1
-                  )
-                ON CONFLICT (manifiesto_id, provincia, municipio) DO NOTHING
+                ORDER BY h.provincia, h.municipio
                 """,
-                (manifiesto_id, manifiesto_id, manifiesto_id, manifiesto_id),
+                (manifiesto_id,),
             )
-            copiadas = cursor.rowcount
-        conn.commit()
-        return copiadas
+            return [
+                {"provincia": provincia, "municipio": municipio}
+                for provincia, municipio in cursor.fetchall()
+            ]
     finally:
         conn.close()
 

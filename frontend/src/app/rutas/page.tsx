@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 import { rolActual } from "@/lib/rol";
-import { AlertTriangle, Loader2, Route, Truck, Upload } from "lucide-react";
+import { AlertTriangle, History, Loader2, Route, Truck, Upload } from "lucide-react";
 import { useManifiesto } from "@/contexts/ManifiestoContext";
 import {
   asignarRepartidor,
@@ -13,6 +13,7 @@ import {
   asignarRepartidorATodos,
   asignarSalidaRuta,
   buscarPuntoPartida,
+  copiarAsignacionesAnteriores,
   buscarUbicacionParada,
   corregirUbicacionParada,
   crearPuntoPartida,
@@ -75,6 +76,7 @@ export default function RutasPage() {
   const [repartidorEditado, setRepartidorEditado] = useState<RepartidorEditado | null>(null);
   const [guardandoRepartidor, setGuardandoRepartidor] = useState(false);
   const [asignandoTodos, setAsignandoTodos] = useState(false);
+  const [copiandoAsignaciones, setCopiandoAsignaciones] = useState(false);
   const [repartidorSel, setRepartidorSel] = useState("");
 
   // Elige el repartidor y lo recuerda para la próxima visita a Rutas.
@@ -370,6 +372,39 @@ export default function RutasPage() {
       toast.error("No se pudieron asignar los municipios");
     } finally {
       setAsignandoTodos(false);
+    }
+  };
+
+  // Reaplica para todo el manifiesto la copia de asignaciones del anterior,
+  // sin tocar los municipios que ya tienen repartidor.
+  const copiarAsignacionesDelAnterior = async () => {
+    if (!manifiestoId) return;
+    setCopiandoAsignaciones(true);
+    try {
+      const { asignaciones_copiadas, municipios_sin_asignar } =
+        await copiarAsignacionesAnteriores(manifiestoId);
+      const pendientes = municipios_sin_asignar.length;
+      if (asignaciones_copiadas > 0) {
+        toast.success(
+          `${asignaciones_copiadas} municipio(s) asignados como en el manifiesto anterior` +
+            (pendientes > 0 ? `. Quedan ${pendientes} sin asignar.` : ".")
+        );
+      } else if (pendientes > 0) {
+        toast.error(
+          `No hay asignaciones anteriores para ${pendientes} municipio(s)`
+        );
+      } else {
+        toast.success("Todos los municipios ya tenían repartidor");
+      }
+      await cargarResumen();
+      setVersionRuta((v) => v + 1);
+    } catch (err: any) {
+      toast.error(
+        err?.response?.data?.detail ||
+          "No se pudieron copiar las asignaciones del manifiesto anterior"
+      );
+    } finally {
+      setCopiandoAsignaciones(false);
     }
   };
 
@@ -852,6 +887,22 @@ export default function RutasPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={copiarAsignacionesDelAnterior}
+                disabled={copiandoAsignaciones}
+                className="flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-60"
+                title="Asigna a cada municipio sin repartidor el que tenía en el manifiesto anterior"
+              >
+                {copiandoAsignaciones ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <History className="h-4 w-4" />
+                )}
+                Copiar del anterior
+              </button>
+            )}
             <label className="text-sm font-medium text-slate-700" htmlFor="provincia-ruta">
               Provincia
             </label>
